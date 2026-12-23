@@ -42,7 +42,7 @@ Known bugs and missing pieces, roughly in order of user impact:
 - [ ] **Cache fragility**: a stale `/tmp/r4l/cache` can trigger a SIGFPE; `scripts/play.sh` works around it by wiping the cache on each start.
 - [ ] **Media APIs are stubs**: `AMediaCodec*` / `AImage*` decoding is not implemented (no Android media playback).
 - [ ] **Oversized embedded flags**: the full client flag payload (~1.7 MB) is embedded and should be reduced (a reduction to 875 flags was reverted: UI/game regressions).
-- [ ] **Stray directories**: the engine creates empty `ContentProvider_<id>` folders in the working directory.
+- [x] ~~**Stray directories**: the engine creates empty `ContentProvider_<id>` folders in the working directory.~~ Not observed anymore: they are created under the cache directory (`cache/ContentProvider_<id>`), removed with the cache on each launch.
 - [ ] **Limited automated tests**: no automated UI/gameplay/rejoin tests yet.
 - [ ] **Packaging and benchmarks**: Flatpak packaging and the benchmark suite are not done.
 

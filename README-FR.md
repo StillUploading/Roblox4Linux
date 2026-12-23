@@ -42,7 +42,7 @@ Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur
 - [ ] **Fragilité du cache** : un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` contourne le problème en vidant le cache à chaque démarrage.
 - [ ] **API média en stub** : le décodage `AMediaCodec*` / `AImage*` n'est pas implémenté (pas de lecture média Android).
 - [ ] **Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit (tentative de réduction à 875 flags annulée : régressions UI/jeu).
-- [ ] **Dossiers résiduels** : le moteur crée des dossiers vides `ContentProvider_<id>` dans le répertoire de travail.
+- [x] ~~**Dossiers résiduels** : le moteur crée des dossiers vides `ContentProvider_<id>` dans le répertoire de travail.~~ Plus observé : ils sont créés dans le dossier de cache (`cache/ContentProvider_<id>`), supprimé avec le cache à chaque lancement.
 - [ ] **Tests automatisés limités** : pas encore de tests automatisés UI/jeu/rejoin.
 - [ ] **Packaging et benchmarks** : le packaging Flatpak et la suite de benchmarks ne sont pas faits.
 
