@@ -94,6 +94,12 @@ fi
 export R4L_LOG_BASE="${R4L_LOG_BASE:-1}"
 export R4L_JNI_NOFORK="${R4L_JNI_NOFORK:-1}"
 
+# Preset de flags optionnel (options/ultra.sh -> options/active_flags.json).
+if [[ -z "${R4L_CLIENT_SETTINGS_FILE:-}" && -f "$ROOT_DIR/options/active_flags.json" ]]; then
+    export R4L_CLIENT_SETTINGS_FILE="$ROOT_DIR/options/active_flags.json"
+    echo "[play] preset de flags actif: options/active_flags.json"
+fi
+
 if [[ "$MODE" == "game" ]]; then
     export R4L_START_GAME=1
     export R4L_PLACE_ID="$PLACE"

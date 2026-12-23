@@ -846,10 +846,10 @@ int r4l_input_take_text(char *out, int cap) {
 void r4l_input_set_locked(int locked) {
     int nl = locked ? 1 : 0;
     if (nl != g_mouse_locked) {
-        if (nl && g_x_dpy && g_xwin && g_empty_cursor && x_define_cursor) {
+        /* Le moteur Roblox dessine son propre curseur : on garde toujours le
+         * curseur X11 masque sur la fenetre (y compris dans les menus). */
+        if (g_x_dpy && g_xwin && g_empty_cursor && x_define_cursor) {
             x_define_cursor(g_x_dpy, g_xwin, g_empty_cursor);
-        } else if (!nl && g_x_dpy && g_xwin && x_undefine_cursor) {
-            x_undefine_cursor(g_x_dpy, g_xwin);
         }
         if (g_x_dpy && g_x_flush) {
             g_x_flush(g_x_dpy);
@@ -1078,11 +1078,24 @@ int r4l_input_poll(R4lInputEvent *out, int max) {
     static int was_locked = 0;
     int cx = (int)win_w / 2, cy = (int)win_h / 2;
     if (!focus_done) {
+        /* Curseur X11 masque dans tous les modes (le curseur visible est
+         * celui dessine par Roblox). */
+        if (g_xwin && g_empty_cursor && x_define_cursor) {
+            x_define_cursor(g_x_dpy, g_xwin, g_empty_cursor);
+        }
         if (x_set_input_focus) {
             x_set_input_focus(g_x_dpy, g_xwin, 1, 0);
         }
         if (x_raise_window) {
             x_raise_window(g_x_dpy, g_xwin);
+        }
+        if (!g_pointer_grabbed && x_grab_pointer) {
+            unsigned int mask = (1u << 2) | (1u << 3) | (1u << 6); /* ButtonPress|Release|PointerMotion */
+            int gr = x_grab_pointer(g_x_dpy, g_xwin, 1, mask, 1, 1, g_xwin, 0, 0);
+            if (gr == 0) g_pointer_grabbed = 1;
+        }
+        if (g_x_flush) {
+            g_x_flush(g_x_dpy);
         }
         if (x_pending) {
             union { long l[32]; unsigned char b[256]; } tmp;
@@ -1095,13 +1108,12 @@ int r4l_input_poll(R4lInputEvent *out, int max) {
     }
 
     /* Capture de la souris (regard 1ere personne / clic droit) : on garde le
-     * pointeur centre dans la fenetre et on envoie des deltas relatifs. */
+     * pointeur centre dans la fenetre et on envoie des deltas relatifs.
+     * En menu, le pointeur reste confine a la fenetre (XGrabPointer) et le
+     * curseur X11 est masque : seul le curseur dessine par Roblox est visible. */
     if (g_mouse_locked && !was_locked) {
         if (!g_pointer_grabbed && x_grab_pointer) {
-            unsigned int mask = (1u << 2) | (1u << 3) | (1u << 6); /* ButtonPress|Release|PointerMotion */
-            /* pointer_mode/keyboard_mode = GrabModeAsync (1) : sinon les
-             * evenements restent geles et ni mouvements ni relachements
-             * n'arrivent au client. */
+            unsigned int mask = (1u << 2) | (1u << 3) | (1u << 6);
             x_grab_pointer(g_x_dpy, g_xwin, 1, mask, 1, 1, g_xwin, 0, 0);
             g_pointer_grabbed = 1;
         }
@@ -1117,10 +1129,7 @@ int r4l_input_poll(R4lInputEvent *out, int max) {
          * restait bloquee (Z qui continue d'avancer). L'etat clavier est
          * independant de la capture du pointeur. */
     } else if (!g_mouse_locked && was_locked) {
-        if (g_pointer_grabbed && x_ungrab_pointer) {
-            x_ungrab_pointer(g_x_dpy, 0);
-            g_pointer_grabbed = 0;
-        }
+        /* On garde le pointeur confine a la fenetre : pas d'ungrab. */
         have_mouse = 0;
     }
     was_locked = g_mouse_locked;
@@ -1144,10 +1153,22 @@ int r4l_input_poll(R4lInputEvent *out, int max) {
                 continue;
             }
         }
+        if (type == 9) { /* FocusIn */
+            if (!g_pointer_grabbed && x_grab_pointer) {
+                unsigned int mask = (1u << 2) | (1u << 3) | (1u << 6);
+                int gr = x_grab_pointer(g_x_dpy, g_xwin, 1, mask, 1, 1, g_xwin, 0, 0);
+                if (gr == 0) g_pointer_grabbed = 1;
+            }
+            continue;
+        }
         if (type == 10) { /* FocusOut */
-            /* Perte de focus : les KeyRelease peuvent partir vers une autre
-             * fenetre, on relache tout pour eviter une touche bloquee. */
+            /* Perte de focus : on relache clavier et pointeur pour laisser
+             * l'utilisateur utiliser les autres fenetres. */
             release_pressed_keys(pressed_keys, out, &n, max);
+            if (g_pointer_grabbed && x_ungrab_pointer) {
+                x_ungrab_pointer(g_x_dpy, 0);
+                g_pointer_grabbed = 0;
+            }
             continue;
         }
         if (type >= 2 && type <= 6) { /* Key/Button/Motion */

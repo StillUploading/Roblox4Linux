@@ -19,3 +19,7 @@ __pycache__/
 # Local workspace state
 /tmp/
 .DS_Store
+
+# Preset de flags genere par options/ultra.sh
+options/active_flags.json
+options/active_settings_backup.xml
