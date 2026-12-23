@@ -792,11 +792,22 @@ unsafe extern "C" fn jni_new_object_v(
             let _font = next_gp(&mut gp, &mut ov) as i32;
             let _ti = next_gp(&mut gp, &mut ov) as i32;
             let _rk = next_gp(&mut gp, &mut ov) as i32;
+            let _manual = next_gp(&mut gp, &mut ov);
+            let _wrapped = next_gp(&mut gp, &mut ov);
+            let _editable = next_gp(&mut gp, &mut ov);
+            let p0 = next_fp(&mut fp, &mut ov) as f32;
+            let p1 = next_fp(&mut fp, &mut ov) as f32;
+            let p2 = next_fp(&mut fp, &mut ov) as f32;
+            let p3 = next_fp(&mut fp, &mut ov) as f32;
             let ti = TextBoxInfo { x, y, w, h, font_size, text_color };
             if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
-                log(&format!("NativeTextBoxInfo(x={x:.1}, y={y:.1}, w={w:.1}, h={h:.1}, font={font_size:.1}, color={text_color:#x}, xAlign={xalign}, yAlign={yalign}, ml={multiline})"));
+                log(&format!("NativeTextBoxInfo(x={x:.1}, y={y:.1}, w={w:.1}, h={h:.1}, font={font_size:.1}, color={text_color:#x}, xAlign={xalign}, yAlign={yalign}, ml={multiline}, pad=({p0:.1},{p1:.1},{p2:.1},{p3:.1}))"));
             }
-            *textbox_info().lock().unwrap() = Some(ti);
+            // Le moteur construit parfois un NativeTextBoxInfo vide (x=y=w=h=0)
+            // apres l'objet reel : ne pas ecraser la geometrie valide.
+            if ti.w >= 8.0 && ti.h >= 8.0 {
+                *textbox_info().lock().unwrap() = Some(ti);
+            }
         }
     }
     jni_new_object(e, clazz, mid, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -2365,13 +2376,17 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                             }
                                             66 => { // Return / Entree : commit
                                                 let txt = textbox().lock().unwrap().1.clone();
+                                                // Sequence Java RbxKeyboard$b.onEditorAction :
+                                                // k() (sync texte deja fait), puis
+                                                // nativeReturnPressed, puis nativePassText(..., true).
+                                                // Ne pas appeler nativeReleaseFocus ici : il annulait
+                                                // l'envoi (chat/recherche) ; c'est nativePassText qui
+                                                // provoque hideKeyboard cote Java.
+                                                sync_text(&txt);
                                                 if let Some(f) = return_f {
                                                     f(env, bridge_cls, active_id);
                                                 }
                                                 send_text(active_id, &txt, true);
-                                                if let Some(f) = release_f {
-                                                    f(env, bridge_cls, active_id);
-                                                }
                                                 let mut tb = textbox().lock().unwrap();
                                                 *tb = (0, String::new());
                                                 drop(tb);

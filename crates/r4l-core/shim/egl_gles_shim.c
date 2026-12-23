@@ -913,21 +913,41 @@ void r4l_text_overlay_update(const char *text) {
         ox = (int)g_overlay_x; oy = (int)g_overlay_y;
         ow = (int)g_overlay_w; oh = (int)g_overlay_h;
         inline_rect = 1;
+        /* Champ clair (barre de recherche) : le moteur fournit la geometrie
+         * avant l'expansion du popup, qui s'etend vers la gauche. On decale
+         * le texte vers la gauche (apres la loupe) pour un alignement correct. */
+        unsigned int lc = g_overlay_color;
+        unsigned int lum = ((lc >> 16) & 0xff) * 3 + ((lc >> 8) & 0xff) * 6 + (lc & 0xff);
+        if (lum < 1200) {
+            int shift = (int)(g_overlay_font_size * 4.75f);
+            if (ox - shift >= 0) { ox -= shift; ow += shift; }
+        }
     } else {
         ow = w - 40; if (ow < 240) ow = 240;
         if (ow > w) ow = w;
         oh = 38; ox = 20; oy = h - 58;
         if (oy < 0) oy = 0;
     }
+    int newly_mapped = 0;
     if (!g_overlay_win) {
         g_overlay_win = o_create(g_x_dpy, g_xwin, ox, oy, (unsigned)ow, (unsigned)oh, 0, 0, 0);
         if (!g_overlay_win) return;
+        newly_mapped = 1;
     }
     o_move(g_x_dpy, g_overlay_win, ox, oy, (unsigned)ow, (unsigned)oh);
     if (!g_overlay_gc) g_overlay_gc = o_gc(g_x_dpy, g_overlay_win, 0, NULL);
+    /* Mapper avant de dessiner : sinon le premier dessin (1re lettre) est
+     * efface par l'evenement Expose declenche par le map. */
+    if (newly_mapped) {
+        o_map(g_x_dpy, g_overlay_win);
+        o_raise(g_x_dpy, g_overlay_win);
+    }
     o_clear(g_x_dpy, g_overlay_win);
     if (g_overlay_gc) {
-        o_fg(g_x_dpy, g_overlay_gc, inline_rect ? 0x131419 : 0x000000);
+        unsigned int col = g_overlay_color;
+        unsigned int luma = ((col >> 16) & 0xff) * 3 + ((col >> 8) & 0xff) * 6 + (col & 0xff);
+        unsigned long bg = inline_rect ? ((luma < 1200) ? 0xedeef1 : 0x131419) : 0x000000;
+        o_fg(g_x_dpy, g_overlay_gc, bg);
         o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, (unsigned)oh);
         if (!inline_rect) {
             o_fg(g_x_dpy, g_overlay_gc, 0xffffff);
