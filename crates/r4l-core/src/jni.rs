@@ -4,7 +4,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::ffi::{c_char, c_void, CStr};
+use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 // Payload de flags complet valide (client Android x86_64, 2.745.1142)
 // avec DFIntAndroidDeprecationPhase=0 pour eviter l'ecran de mise a jour.
@@ -417,12 +417,19 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
             while end > 0 && bytes[end - 1] == 0 { end -= 1; }
             let initial = String::from_utf8_lossy(&bytes[..end]).to_string();
             let mut tb = textbox().lock().unwrap();
-            *tb = (id, initial);
+            *tb = (id, initial.clone());
             log(&format!("showKeyboard(id={id:#x}, texte initial {} octets, manuel={})", end, args.get(1).copied().unwrap_or(0)));
+            drop(tb);
+            text_overlay_set(&initial);
             return 0;
         }
         if name == "hideKeyboard" {
             log("hideKeyboard");
+            {
+                let mut tb = textbox().lock().unwrap();
+                *tb = (0, String::new());
+            }
+            text_overlay_hide();
             return 0;
         }
     }
@@ -1997,6 +2004,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                         }
                         f(env, bridge_cls, js, cursor);
                     }
+                    text_overlay_set(text);
                 };
                 let send_text = |id: u64, text: &str, pressed: bool| {
                     if let Some(f) = pass_text_f {
@@ -2298,6 +2306,8 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                                 }
                                                 let mut tb = textbox().lock().unwrap();
                                                 *tb = (0, String::new());
+                                                drop(tb);
+                                                text_overlay_hide();
                                             }
                                             111 => { // Escape : quitte le champ
                                                 if let Some(f) = release_f {
@@ -2305,6 +2315,8 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                                 }
                                                 let mut tb = textbox().lock().unwrap();
                                                 *tb = (0, String::new());
+                                                drop(tb);
+                                                text_overlay_hide();
                                             }
                                             _ => {}
                                         }
@@ -2521,4 +2533,19 @@ extern "C" {
     fn r4l_input_take_text(out: *mut c_char, cap: i32) -> i32;
     fn r4l_input_take_paste() -> i32;
     fn r4l_clipboard_get_text(out: *mut c_char, cap: i32) -> i32;
+    fn r4l_text_overlay_update(text: *const c_char);
+    fn r4l_text_overlay_hide();
+}
+
+/// Affiche le contenu du champ texte actif dans un petit bandeau X11
+/// (equivalent de l'EditText Android superpose par le client officiel).
+fn text_overlay_set(text: &str) {
+    let clean: String = text.chars().filter(|&c| c != '\0').collect();
+    if let Ok(cs) = CString::new(clean) {
+        unsafe { r4l_text_overlay_update(cs.as_ptr()) };
+    }
+}
+
+fn text_overlay_hide() {
+    unsafe { r4l_text_overlay_hide() };
 }

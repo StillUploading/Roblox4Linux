@@ -844,6 +844,128 @@ void r4l_input_set_locked(int locked) {
     g_mouse_locked = nl;
 }
 
+/* Overlay X11 affichant le contenu du champ texte actif par-dessus la
+ * surface GL (le moteur Roblox s'appuie normalement sur l'EditText Android
+ * pour afficher la saisie, absent de notre runtime). */
+static unsigned long g_overlay_win = 0;
+static void *g_overlay_gc = NULL;
+static void *g_xft_lib = NULL;
+static int g_xft_tried = 0;
+
+void r4l_text_overlay_update(const char *text) {
+    if (!g_x_dpy || !g_xwin || !g_x11_lib) return;
+    if (!text || !*text) {
+        if (g_overlay_win) {
+            typedef int (*XUnmapWindow_t)(void *, unsigned long);
+            typedef int (*XFlush_t)(void *);
+            XUnmapWindow_t unmap = (XUnmapWindow_t)dlsym(g_x11_lib, "XUnmapWindow");
+            XFlush_t flush = (XFlush_t)dlsym(g_x11_lib, "XFlush");
+            if (unmap) unmap(g_x_dpy, g_overlay_win);
+            if (flush) flush(g_x_dpy);
+        }
+        return;
+    }
+    typedef unsigned long (*XCreateSimpleWindow_t)(void *, unsigned long, int, int, unsigned int, unsigned int,
+                                                  unsigned int, unsigned long, unsigned long);
+    typedef int (*XMapWindow_t)(void *, unsigned long);
+    typedef int (*XRaiseWindow_t)(void *, unsigned long);
+    typedef int (*XMoveResizeWindow_t)(void *, unsigned long, int, int, unsigned int, unsigned int);
+    typedef int (*XClearWindow_t)(void *, unsigned long);
+    typedef void *(*XCreateGC_t)(void *, unsigned long, unsigned long, void *);
+    typedef int (*XSetForeground_t)(void *, void *, unsigned long);
+    typedef int (*XFillRectangle_t)(void *, unsigned long, void *, int, int, unsigned int, unsigned int);
+    typedef int (*XFlush_t)(void *);
+    typedef int (*XDefaultScreen_t)(void *);
+    typedef void *(*XDefaultVisual_t)(void *, int);
+    typedef unsigned long (*XDefaultColormap_t)(void *, int);
+    XCreateSimpleWindow_t o_create = (XCreateSimpleWindow_t)dlsym(g_x11_lib, "XCreateSimpleWindow");
+    XMapWindow_t o_map = (XMapWindow_t)dlsym(g_x11_lib, "XMapWindow");
+    XRaiseWindow_t o_raise = (XRaiseWindow_t)dlsym(g_x11_lib, "XRaiseWindow");
+    XMoveResizeWindow_t o_move = (XMoveResizeWindow_t)dlsym(g_x11_lib, "XMoveResizeWindow");
+    XClearWindow_t o_clear = (XClearWindow_t)dlsym(g_x11_lib, "XClearWindow");
+    XCreateGC_t o_gc = (XCreateGC_t)dlsym(g_x11_lib, "XCreateGC");
+    XSetForeground_t o_fg = (XSetForeground_t)dlsym(g_x11_lib, "XSetForeground");
+    XFillRectangle_t o_fill = (XFillRectangle_t)dlsym(g_x11_lib, "XFillRectangle");
+    XFlush_t o_flush = (XFlush_t)dlsym(g_x11_lib, "XFlush");
+    XDefaultScreen_t o_screen = (XDefaultScreen_t)dlsym(g_x11_lib, "XDefaultScreen");
+    XDefaultVisual_t o_visual = (XDefaultVisual_t)dlsym(g_x11_lib, "XDefaultVisual");
+    XDefaultColormap_t o_cmap = (XDefaultColormap_t)dlsym(g_x11_lib, "XDefaultColormap");
+    if (!o_create || !o_map || !o_raise || !o_move || !o_clear || !o_gc || !o_fg || !o_fill || !o_flush)
+        return;
+    r4l_gfx_get_size(NULL, NULL);
+    int w = r4l_host_win_w, h = r4l_host_win_h;
+    int ow = w - 40; if (ow < 240) ow = 240;
+    if (ow > w) ow = w;
+    int oh = 38;
+    int ox = 20;
+    int oy = h - 58;
+    if (oy < 0) oy = 0;
+    if (!g_overlay_win) {
+        g_overlay_win = o_create(g_x_dpy, g_xwin, ox, oy, (unsigned)ow, (unsigned)oh, 0, 0, 0);
+        if (!g_overlay_win) return;
+    }
+    o_move(g_x_dpy, g_overlay_win, ox, oy, (unsigned)ow, (unsigned)oh);
+    if (!g_overlay_gc) g_overlay_gc = o_gc(g_x_dpy, g_overlay_win, 0, NULL);
+    o_clear(g_x_dpy, g_overlay_win);
+    if (g_overlay_gc) {
+        o_fg(g_x_dpy, g_overlay_gc, 0x000000);
+        o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, (unsigned)oh);
+        o_fg(g_x_dpy, g_overlay_gc, 0xffffff);
+        o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, 1);
+        o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, oh - 1, (unsigned)ow, 1);
+    }
+    /* Texte via Xft si disponible (UTF-8), charge a la demande. */
+    if (!g_xft_tried) {
+        g_xft_tried = 1;
+        g_xft_lib = dlopen("libXft.so.2", RTLD_NOW | RTLD_GLOBAL);
+    }
+    if (g_xft_lib && o_screen && o_visual && o_cmap) {
+        typedef void *(*XftFontOpenName_t)(void *, int, const char *);
+        typedef void *(*XftDrawCreate_t)(void *, unsigned long, void *, unsigned long);
+        typedef void (*XftDrawStringUtf8_t)(void *, const void *, void *, int, int,
+                                            const unsigned char *, int);
+        typedef void (*XftDrawDestroy_t)(void *);
+        XftFontOpenName_t o_font = (XftFontOpenName_t)dlsym(g_xft_lib, "XftFontOpenName");
+        XftDrawCreate_t o_draw = (XftDrawCreate_t)dlsym(g_xft_lib, "XftDrawCreate");
+        XftDrawStringUtf8_t o_str = (XftDrawStringUtf8_t)dlsym(g_xft_lib, "XftDrawStringUtf8");
+        XftDrawDestroy_t o_destroy = (XftDrawDestroy_t)dlsym(g_xft_lib, "XftDrawDestroy");
+        if (o_font && o_draw && o_str) {
+            int scr = o_screen(g_x_dpy);
+            void *vis = o_visual(g_x_dpy, scr);
+            unsigned long cmap = o_cmap(g_x_dpy, scr);
+            void *font = o_font(g_x_dpy, scr, "DejaVu Sans-10");
+            if (!font) font = o_font(g_x_dpy, scr, "sans-10");
+            void *xdraw = o_draw(g_x_dpy, g_overlay_win, vis, cmap);
+            if (font && xdraw) {
+                unsigned short white[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
+                unsigned char xcolor[64];
+                memset(xcolor, 0, sizeof(xcolor));
+                typedef int (*XftColorAllocValue_t)(void *, void *, unsigned long, const void *, void *);
+                typedef void (*XftColorFree_t)(void *, void *, unsigned long, void *);
+                XftColorAllocValue_t o_alloc = (XftColorAllocValue_t)dlsym(g_xft_lib, "XftColorAllocValue");
+                XftColorFree_t o_free = (XftColorFree_t)dlsym(g_xft_lib, "XftColorFree");
+                if (o_alloc && o_alloc(g_x_dpy, vis, cmap, white, xcolor)) {
+                    int len = (int)strlen(text);
+                    if (len > 180) {
+                        text += len - 180;
+                        len = 180;
+                    }
+                    o_str(xdraw, xcolor, font, 12, 25, (const unsigned char *)text, len);
+                    if (o_free) o_free(g_x_dpy, vis, cmap, xcolor);
+                }
+                if (o_destroy) o_destroy(xdraw);
+            }
+        }
+    }
+    o_map(g_x_dpy, g_overlay_win);
+    o_raise(g_x_dpy, g_overlay_win);
+    o_flush(g_x_dpy);
+}
+
+void r4l_text_overlay_hide(void) {
+    r4l_text_overlay_update("");
+}
+
 /* Relache cote moteur toutes les touches encore marquees enfoncees. */
 static void release_pressed_keys(unsigned int *pressed_keys, R4lInputEvent *out, int *n, int max) {
     for (int d = 0; d < 256; d++) {

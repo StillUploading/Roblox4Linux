@@ -501,3 +501,9 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
 
 - La réduction à 875 flags (§11.19) provoquait des régressions (texte des champs invisible, comportement de jeu bugué) : elle est annulée.
 - `config/flags_phase0.json` est supprimé et `config/flags_full_phase0.json` (27 929 flags, 1,7 Mo) est restauré tel quel ; `include_str!` pointe de nouveau dessus.
+
+### 11.22 Affichage du texte saisi (overlay X11)
+
+- **Problème** : le texte tapé/collé dans les champs Roblox (login, recherche, chat) était bien transmis au moteur mais invisible à l'écran : sur Android, le client s'appuie sur l'EditText Java superposé à la surface GL, absent du runtime.
+- **Correctif** : le shim X11 (`crates/r4l-core/shim/egl_gles_shim.c`) crée un petit bandeau overlay noir en bas de la fenêtre (`r4l_text_overlay_update` / `r4l_text_overlay_hide`) et y dessine le texte du champ actif (Xft UTF-8 si disponible). `crates/r4l-core/src/jni.rs` met à jour l'overlay à chaque `showKeyboard` / `syncTextboxTextAndCursorPosition2` et le masque à la validation, Échap ou `hideKeyboard`.
+- **Validation** : sous Xvfb, saisie de `abcXYZ123` dans le champ Username de l'écran de connexion : le bandeau affiche le texte complet.
