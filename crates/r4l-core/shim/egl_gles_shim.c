@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <time.h>
 #include <sys/select.h>
+#include "r4l_icon.h"
 
 typedef int32_t EGLint;
 typedef uint32_t EGLBoolean;
@@ -255,6 +256,19 @@ static void gfx_init(void) {
     if (g_xwin) {
         if (x_name) {
             x_name(g_x_dpy, g_xwin, "Roblox4Linux Player");
+        }
+        /* Icone de fenetre / barre des taches : logo r4l (_NET_WM_ICON). */
+        if (x_intern_atom && x_change_property) {
+            unsigned long icon_atom = x_intern_atom(g_x_dpy, "_NET_WM_ICON", 0);
+            if (icon_atom) {
+                static unsigned long icon_data[2 + R4L_ICON_SIZE * R4L_ICON_SIZE];
+                icon_data[0] = R4L_ICON_SIZE;
+                icon_data[1] = R4L_ICON_SIZE;
+                for (int i = 0; i < R4L_ICON_SIZE * R4L_ICON_SIZE; i++)
+                    icon_data[2 + i] = (unsigned long)r4l_icon_argb[i];
+                x_change_property(g_x_dpy, g_xwin, icon_atom, 6 /* XA_CARDINAL */, 32, 0,
+                                  icon_data, 2 + R4L_ICON_SIZE * R4L_ICON_SIZE);
+            }
         }
         /* Annonce WM_DELETE_WINDOW : fermer la fenetre envoie un ClientMessage
          * que r4l_input_poll traduit en demande de sortie propre. */

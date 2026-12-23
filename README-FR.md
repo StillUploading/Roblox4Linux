@@ -1,5 +1,13 @@
 # Roblox4Linux (`r4l`)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/brand/r4l-horizontal-on-dark-2048.png">
+    <img src="images/brand/r4l-horizontal-2048.png" alt="Logo Roblox4Linux (r4l)" width="560">
+  </picture>
+</p>
+
+
 **Runtime expérimental Linux x86_64 pour le client officiel Roblox Android x86_64** — sans Wine, sans émulateur Android, sans machine virtuelle et sans traduction ARM.
 
 Le client Windows de Roblox ne fonctionne pas sous Wine (Hyperion/Byfron), mais Roblox publie un APK Android contenant un binaire ELF natif x86_64 (`libroblox.so`). Roblox4Linux réimplémente en Rust et en C le minimum du système Android dont ce binaire a besoin au-dessus du noyau Linux.
@@ -168,6 +176,7 @@ crates/r4l-cli/       binaire en ligne de commande `r4l`
 scripts/              prepare.sh, play.sh, preflight.sh, scripts de benchmark
 config/               flags du client Roblox embarqués
 docs/                 ADR d'architecture, roadmap, journal de développement, rapports
+images/brand/         logos r4l (PNG transparents) et images/web/ (favicons, icônes web)
 apk/                  placer ici les APK officiels (ignoré par git)
 ```
 

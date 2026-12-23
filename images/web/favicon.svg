@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Roblox4Linux (r4l) symbol</title><g transform="translate(-21.98 -22.27) scale(0.587)">
+  <title id="title">r4l — small-size cut</title>
+  <g id="symbol" fill="#11151C">
+    <path d="M 46 184 H 102 A 88 88 0 0 1 190 272 H 134 A 32 32 0 0 0 102 240 V 464 H 46 Z"/>
+    <path d="M 409 48 H 465 V 464 H 409 Z"/>
+    <path d="M 252 320 H 465 V 376 H 252 Z"/>
+    <path d="M 409 48 H 465 L 313 320 H 252 Z"/>
+  </g>
+</g></svg>
