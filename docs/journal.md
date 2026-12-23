@@ -481,3 +481,10 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
 - **Décision** : `scripts/login.sh` et `tools/r4l-login.c` (fenêtre WebKitGTK externe + export manuel des cookies) ne fonctionnaient pas de manière fiable et ne sont plus nécessaires puisque la connexion se fait directement dans l'interface Roblox.
 - **Suppression** : `scripts/login.sh`, `tools/r4l-login.c`, `images/quick-sign-in.png` ; dépendances WebKitGTK/GTK retirées des prérequis et de la documentation.
 - **Conservé** : la persistance automatique de session côté runtime (export/réinjection des cookies du moteur vers `R4L_COOKIE_FILE`, cf. §11.17) fonctionne avec la connexion directe dans le client.
+
+
+### 11.19 Réduction des flags embarqués
+
+- **Payload** : `config/flags_full_phase0.json` (27 929 flags, 1,7 Mo) remplacé par `config/flags_phase0.json` (875 flags, ~50 Ko) ; `include_str!` mis à jour dans `crates/r4l-core/src/jni.rs`.
+- **Méthode** : réduction par delta-debugging sur un test réel de connexion à la place 1818 (`Joining game` -> `Connection accepted` -> `onGameLoaded: placeId:1818`), complétée par `FIntLuaAppLoginRollout=100` pour l'affichage du menu d'accueil. Les essais intermédiaires qui ne joignaient pas la place étaient écartés.
+- **Validation** : 875 flags suffisent pour afficher le menu et rejoindre une expérience (`onGameLoaded` atteint) ; le surcoût mémoire/binaire des flags est ramené de ~1,7 Mo à ~50 Ko. Surcharge toujours possible via `R4L_CLIENT_SETTINGS_FILE`.

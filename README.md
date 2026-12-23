@@ -23,7 +23,6 @@ Still incomplete:
 - 32 unimplemented NDK symbols: 23 `AMedia*` (MediaCodec/MediaFormat), 7 `AImage*`, 2 misc. Video/image decoding through Android media APIs is not available.
 - No automated gameplay/UI integration tests; only the hash unit tests and the loader selftest are automated.
 - No Flatpak packaging, no benchmark suite yet.
-- Large embedded flag payload (~27,929 flags, 1.7 MB) not yet reduced to the strict minimum.
 
 ## To fix
 
@@ -33,7 +32,7 @@ Known bugs and missing pieces, roughly in order of user impact:
 - [ ] **Settings are not saved**: graphics settings and mouse sensitivity reset on every launch instead of persisting between sessions.
 - [ ] **Cache fragility**: a stale `/tmp/r4l/cache` can trigger a SIGFPE; `scripts/play.sh` works around it by wiping the cache on each start.
 - [ ] **Media APIs are stubs**: `AMediaCodec*` / `AImage*` decoding is not implemented (no Android media playback).
-- [ ] **Oversized embedded flags**: the full client flag payload (~1.7 MB) is embedded and should be reduced.
+- [x] ~~**Oversized embedded flags**: the full client flag payload (~1.7 MB) is embedded and should be reduced.~~ Reduced from 27,929 to 875 flags (~50 KB, `config/flags_phase0.json`), validated on a real game launch up to `onGameLoaded`.
 - [ ] **Stray directories**: the engine creates empty `ContentProvider_<id>` folders in the working directory.
 - [ ] **Limited automated tests**: no automated UI/gameplay/rejoin tests yet.
 - [ ] **Packaging and benchmarks**: Flatpak packaging and the benchmark suite are not done.
@@ -177,7 +176,7 @@ apk/                  place the official APKs here (ignored by git)
 - **Cache fragility**: starting the engine with a stale `/tmp/r4l/cache` can cause a SIGFPE; `scripts/play.sh` wipes the cache on every launch. This is a workaround, not a root-cause fix.
 - **Working directory**: the Roblox engine may create empty `ContentProvider_<id>` directories in the current working directory (the launcher `cd`s into the repository). They are harmless and git-ignored.
 - **Session**: sign-in happens in the Roblox interface; session cookies are written to `~/.local/share/roblox4linux/cookies` (mode 600; the legacy `/tmp/r4l/cookies` path is still read as a fallback). Do not commit or share this file.
-- **Flags**: the full client flag payload is embedded in the binary; reducing it is still to be done.
+- **Flags**: minimal set of 875 flags embedded in the binary (`config/flags_phase0.json`); can be overridden with `R4L_CLIENT_SETTINGS_FILE`.
 - **Testing**: automated coverage is limited to hash tests and the loader selftest; UI/rendering/input/rejoin scenarios are currently validated manually.
 - **Not implemented yet**: Flatpak packaging (M7), benchmark suite, media decoding, large-scale soak/stability validation.
 
