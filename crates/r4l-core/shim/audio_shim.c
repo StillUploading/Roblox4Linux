@@ -55,7 +55,7 @@ int r4l_audio_init(unsigned int sample_rate, unsigned int channels, unsigned int
     }
     if (!load_alsa()) {
         g_failed = 1;
-        fprintf(stderr, "[r4l:audio] libasound.so.2 indisponible\n");
+        fprintf(stderr, "[r4l:audio] libasound.so.2 unavailable\n");
         return -1;
     }
     close_pcm();
@@ -84,7 +84,7 @@ int r4l_audio_init(unsigned int sample_rate, unsigned int channels, unsigned int
     g_rate = sample_rate;
     g_channels = channels;
     g_bits = bits;
-    fprintf(stderr, "[r4l:audio] sortie ALSA ouverte: %u Hz, %u canaux, %u bits\n", sample_rate, channels, bits);
+    fprintf(stderr, "[r4l:audio] ALSA output opened: %u Hz, %u channels, %u bits\n", sample_rate, channels, bits);
     return 0;
 }
 
@@ -104,7 +104,7 @@ int r4l_audio_write(const void *data, unsigned long len) {
             if (r < 0) {
                 if (!g_warned) {
                     g_warned = 1;
-                    fprintf(stderr, "[r4l:audio] erreur d'ecriture ALSA: %d\n", (int)n);
+                    fprintf(stderr, "[r4l:audio] ALSA write error: %d\n", (int)n);
                 }
                 return -1;
             }

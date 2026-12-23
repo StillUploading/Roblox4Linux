@@ -29,15 +29,15 @@ fn usage() {
     eprintln!(
         "r4l {version}
 usage:
-  r4l verify <apk>...         hash SHA-256, ABI, bloc de signature, entrees .so
-  r4l inspect <fichier.so>    resume ELF (NEEDED, exports, imports, relocations)
-  r4l load <fichier.so>       mappe + relogue + resout les symboles (sans executer)
-  r4l symbols <fichier.so>    liste 'host|impl|stub <nom>' (pour generer host_table.rs)
-  r4l jni <fichier.so>        appelle JNI_OnLoad dans un processus fils (JavaVM minimal)
-  r4l run <fichier.so>        essaie l'init native GameActivity (JNI simule, NDK de base)
-  r4l report [apk_dir]        verification + analyse d'ecart sur les APK Roblox fournis
-  r4l selftest                compile un .so de test, le charge et l'execute
-  r4l bench-cmd <out.csv>     affiche la commande r4l instrumentee MangoHud",
+  r4l verify <apk>...         SHA-256 hash, ABI, signing block, embedded .so entries
+  r4l inspect <file.so>       ELF summary (NEEDED, exports, imports, relocations)
+  r4l load <file.so>          map + relocate + resolve symbols (without executing)
+  r4l symbols <file.so>       list 'host|impl|stub <name>' (to generate host_table.rs)
+  r4l jni <file.so>           call JNI_OnLoad in a child process (minimal JavaVM)
+  r4l run <file.so>           try native GameActivity init (simulated JNI, basic NDK)
+  r4l report [apk_dir]        verify + gap analysis on the supplied Roblox APKs
+  r4l selftest                compile a test .so, load it and execute it
+  r4l bench-cmd <out.csv>     print the MangoHud-instrumented r4l command",
         version = env!("CARGO_PKG_VERSION")
     );
 }
@@ -49,17 +49,17 @@ fn cmd_verify(paths: &[String]) -> i32 {
             Ok(r) => {
                 println!("{}", r.path.display());
                 println!("  sha256        : {}", r.sha256);
-                println!("  taille        : {:.1} Mo", r.size as f64 / 1048576.0);
-                println!("  entrees zip   : {}", r.entries);
-                println!("  ABI           : {}", if r.abis.is_empty() { "(aucune)".into() } else { r.abis.join(", ") });
-                println!("  .so embarquees: {}", r.so_count);
+                println!("  size          : {:.1} MiB", r.size as f64 / 1048576.0);
+                println!("  zip entries   : {}", r.entries);
+                println!("  ABI           : {}", if r.abis.is_empty() { "(none)".into() } else { r.abis.join(", ") });
+                println!("  embedded .so  : {}", r.so_count);
                 println!(
-                    "  bloc signature: {}",
-                    if r.signing_block { "present (APK Sig Block 42)" } else { "ABSENT" }
+                    "  signing block : {}",
+                    if r.signing_block { "present (APK Sig Block 42)" } else { "MISSING" }
                 );
             }
             Err(e) => {
-                eprintln!("{}: ERREUR {e}", p);
+                eprintln!("{}: ERROR {e}", p);
                 rc = 1;
             }
         }
@@ -71,7 +71,7 @@ fn cmd_inspect(path: &str) -> i32 {
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("lecture {path}: {e}");
+            eprintln!("read {path}: {e}");
             return 1;
         }
     };
@@ -92,7 +92,7 @@ fn cmd_inspect(path: &str) -> i32 {
     for s in &info.undefined {
         *fam.entry(bionic::classify(s)).or_default() += 1;
     }
-    println!("  familles d'imports:");
+    println!("  import families:");
     let mut v: Vec<_> = fam.into_iter().collect();
     v.sort_by(|a, b| b.1.cmp(&a.1));
     for (k, n) in v {
@@ -105,11 +105,11 @@ fn print_load_stats(lib: &LoadedLib) {
     let st = &lib.stats;
     println!("  base          : {:p} (bias {:#x}, span {:#x})", lib.base, lib.bias, lib.span);
     println!(
-        "  relocations   : {} appliquees, {} ignorees (types non geres)",
+        "  relocations   : {} applied, {} skipped (unsupported types)",
         st.relocs_applied, st.relocs_skipped
     );
     println!(
-        "  symboles      : {} via shim, {} via hote, {} -> stub, {} uniques en stub",
+        "  symbols       : {} via shim, {} via host, {} -> stub, {} unique stubs",
         st.impl_resolved,
         st.host_resolved,
         st.stub_resolved,
@@ -121,7 +121,7 @@ fn cmd_symbols(path: &str) -> i32 {
     let lib = match LoadedLib::load(Path::new(path)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("chargement {path}: {e}");
+            eprintln!("load {path}: {e}");
             return 1;
         }
     };
@@ -165,7 +165,7 @@ fn cmd_jni(path: &str) -> i32 {
     match r4l_core::jni::run_jni_onload(p) {
         Ok(out) => {
             println!(
-                "JNI_OnLoad -> {:#010x} (JNI_VERSION_1_6 attendu ; signal={}, ok={})",
+                "JNI_OnLoad -> {:#010x} (expected JNI_VERSION_1_6; signal={}, ok={})",
                 out.ret, out.signal, out.ok
             );
             if out.signal != 0 || !out.ok { 1 } else { 0 }
@@ -181,11 +181,11 @@ fn cmd_load(path: &str) -> i32 {
     let p = Path::new(path);
     match LoadedLib::load(p) {
         Ok(lib) => {
-            println!("charge: {path}");
+            println!("loaded: {path}");
             print_load_stats(&lib);
             println!("  NEEDED: {}", lib.info.needed.join(", "));
             println!(
-                "  init ELF: DT_INIT={:?} INIT_ARRAY={:?} -> {} constructeurs",
+                "  ELF init: DT_INIT={:?} INIT_ARRAY={:?} -> {} constructors",
                 lib.info.init,
                 lib.info.init_array,
                 lib.init_functions().len()
@@ -196,14 +196,14 @@ fn cmd_load(path: &str) -> i32 {
             }
             let mut v: Vec<_> = fam.into_iter().collect();
             v.sort_by(|a, b| b.1.cmp(&a.1));
-            println!("  stubs par famille:");
+            println!("  stubs by family:");
             for (k, n) in v {
                 println!("    {k:<22} {n}");
             }
             0
         }
         Err(e) => {
-            eprintln!("echec chargement {path}: {e}");
+            eprintln!("failed to load {path}: {e}");
             1
         }
     }
@@ -222,7 +222,7 @@ fn cmd_report(dir: &str) -> i32 {
     let split = dir.join("split_config.x86_64.apk");
     for f in [&base, &split] {
         if !f.exists() {
-            eprintln!("fichier absent: {} (fournir les APK officiels via R4L_APK_DIR ou ./apk)", f.display());
+            eprintln!("missing file: {} (provide the official APKs via R4L_APK_DIR or ./apk)", f.display());
             return 1;
         }
     }
@@ -235,7 +235,7 @@ fn cmd_report(dir: &str) -> i32 {
     let apk = match apk::Apk::open(&split) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("ouverture split: {e}");
+            eprintln!("open split: {e}");
             return 1;
         }
     };
@@ -243,11 +243,11 @@ fn cmd_report(dir: &str) -> i32 {
     let so = match apk.read(so_name) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("extraction {so_name}: {e}");
+            eprintln!("extract {so_name}: {e}");
             return 1;
         }
     };
-    println!("\n== {so_name} ==\n  taille : {:.1} Mo\n  sha256 : {}", so.len() as f64 / 1048576.0, sha256_hex(&so));
+    println!("\n== {so_name} ==\n  size   : {:.1} MiB\n  sha256 : {}", so.len() as f64 / 1048576.0, sha256_hex(&so));
     let info = match ElfInfo::parse(&so) {
         Ok(i) => i,
         Err(e) => {
@@ -257,24 +257,24 @@ fn cmd_report(dir: &str) -> i32 {
     };
     println!("  NEEDED : {}", info.needed.join(", "));
     println!("  exports: {} | imports: {} | relocations: {}", info.exports.len(), info.undefined.len(), info.rela.len());
-    println!("  JNI_OnLoad exporte: {}", info.export_value("JNI_OnLoad").is_some());
+    println!("  JNI_OnLoad exported: {}", info.export_value("JNI_OnLoad").is_some());
     let missing_needed: Vec<&str> = info
         .needed
         .iter()
         .map(|s| s.as_str())
         .filter(|n| !bionic::BIONIC_LIBS.contains(n))
         .collect();
-    println!("  NEEDED hors shim bionic connu: {:?}", missing_needed);
+    println!("  NEEDED outside known bionic shim: {:?}", missing_needed);
 
     // Ecriture temporaire pour le chargeur
     let path = tmp_dir().join("report-libroblox.so");
     if let Err(e) = std::fs::write(&path, &so) {
-        eprintln!("ecriture temporaire: {e}");
+        eprintln!("write temp file: {e}");
         return 1;
     }
     match LoadedLib::load(&path) {
         Ok(lib) => {
-            println!("\n== chargement + relocations ==");
+            println!("\n== load + relocations ==");
             print_load_stats(&lib);
             let stubs = &lib.stats.stub_symbols;
             let mut fam: BTreeMap<&str, usize> = BTreeMap::new();
@@ -283,7 +283,7 @@ fn cmd_report(dir: &str) -> i32 {
             }
             let mut v: Vec<_> = fam.into_iter().collect();
             v.sort_by(|a, b| b.1.cmp(&a.1));
-            println!("  famille                    stubs   (symboles a implementer dans le shim)");
+            println!("  family                     stubs   (symbols to implement in the shim)");
             let mut acc = 0;
             for (k, n) in &v {
                 acc += n;
@@ -297,13 +297,13 @@ fn cmd_report(dir: &str) -> i32 {
             println!("\n  GLES ({}): {}", gl_only.len(), gl_only.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
             let egl_only: Vec<&String> = gl.iter().filter(|s| bionic::classify(s) == "EGL").copied().collect();
             println!("\n  EGL ({}): {}", egl_only.len(), egl_only.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
-            println!("\n  host-resolus (extrait): {}", lib.stats.host_symbols.iter().take(30).cloned().collect::<Vec<_>>().join(", "));
+            println!("\n  host-resolved (sample): {}", lib.stats.host_symbols.iter().take(30).cloned().collect::<Vec<_>>().join(", "));
             let other: Vec<&String> = stubs.iter().filter(|s| bionic::classify(s) == "autre").collect();
-            println!("\n  autre ({}): {}", other.len(), other.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
+            println!("\n  other ({}): {}", other.len(), other.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
             let _ = std::fs::remove_file(&path);
         }
         Err(e) => {
-            println!("\n== chargement ==\n  ECHEC: {e}");
+            println!("\n== load ==\n  FAILED: {e}");
             let _ = std::fs::remove_file(&path);
             rc = 1;
         }
@@ -323,7 +323,7 @@ fn cmd_selftest() -> i32 {
     let src = d.join("selftest.c");
     let so = d.join("selftest.so");
     if let Err(e) = std::fs::write(&src, TESTLIB_C) {
-        eprintln!("ecriture source: {e}");
+        eprintln!("write source: {e}");
         return 1;
     }
     let cc = Command::new("gcc")
@@ -334,18 +334,18 @@ fn cmd_selftest() -> i32 {
     match cc {
         Ok(s) if s.success() => {}
         _ => {
-            eprintln!("gcc a echoue");
+            eprintln!("gcc failed");
             return 1;
         }
     }
     let lib = match LoadedLib::load(&so) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("chargement selftest.so: {e}");
+            eprintln!("load selftest.so: {e}");
             return 1;
         }
     };
-    println!("[selftest] chargement + relocations OK");
+    println!("[selftest] load + relocations OK");
     print_load_stats(&lib);
     let has_add = lib.export_addr("r4l_add").is_some();
     let has_hello = lib.export_addr("r4l_hello").is_some();
@@ -356,11 +356,11 @@ fn cmd_selftest() -> i32 {
     let r = unsafe { lib.call_i32("r4l_hello") };
     match r {
         Some(0) => {
-            println!("[selftest] appel r4l_hello() -> 0 : OK");
+            println!("[selftest] call r4l_hello() -> 0: OK");
             0
         }
         other => {
-            eprintln!("[selftest] appel r4l_hello() -> {other:?} : ECHEC");
+            eprintln!("[selftest] call r4l_hello() -> {other:?}: FAILED");
             1
         }
     }

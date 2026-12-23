@@ -19,34 +19,34 @@ bad()  { printf '  [FAIL] %s\n' "$*"; FAIL=1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 echo "== r4l preflight =="
-echo "-- hôte"
-[ "$(uname -m)" = "x86_64" ] && ok "architecture x86_64" || bad "architecture $(uname -m) non supportée (x86_64 requis)"
-grep -qw sse4_2 /proc/cpuinfo && ok "SSE4.2 présent" || bad "SSE4.2 absent (libroblox.so l'exige)"
-grep -qw avx /proc/cpuinfo && ok "AVX présent" || warn "AVX absent (émulation nécessaire)"
+echo "-- host"
+[ "$(uname -m)" = "x86_64" ] && ok "x86_64 architecture" || bad "unsupported architecture $(uname -m) (x86_64 required)"
+grep -qw sse4_2 /proc/cpuinfo && ok "SSE4.2 present" || bad "SSE4.2 missing (required by libroblox.so)"
+grep -qw avx /proc/cpuinfo && ok "AVX present" || warn "AVX missing (emulation required)"
 KMAJ=$(uname -r | cut -d. -f1); KMIN=$(uname -r | cut -d. -f2 | cut -d. -f1)
-[ "$KMAJ" -gt 5 ] || { [ "$KMAJ" -eq 5 ] && [ "$KMIN" -ge 11 ]; } && ok "noyau $(uname -r) >= 5.11" || bad "noyau trop ancien"
+[ "$KMAJ" -gt 5 ] || { [ "$KMAJ" -eq 5 ] && [ "$KMIN" -ge 11 ]; } && ok "kernel $(uname -r) >= 5.11" || bad "kernel too old"
 if have vulkaninfo && vulkaninfo --summary 2>/dev/null | grep -q "deviceName"; then
   ok "Vulkan: $(vulkaninfo --summary 2>/dev/null | awk -F'= ' '/deviceName/{print $2; exit}' | tr -s ' ')"
 else
-  warn "Vulkan indisponible : prévoir le repli OpenGL ES"
+  warn "Vulkan unavailable: OpenGL ES fallback will be used"
 fi
 
-echo "-- outils"
-for t in cargo gcc apksigner unzip; do have "$t" && ok "$t" || bad "$t manquant"; done
-for t in gamemoderun mangohud flatpak; do have "$t" && ok "$t" || warn "$t absent (performance/overlay non mesurables)"; done
-[ -x "$R4L" ] && ok "binaire r4l: $R4L" || bad "binaire r4l absent (cargo build --release)"
+echo "-- tools"
+for t in cargo gcc apksigner unzip; do have "$t" && ok "$t" || bad "$t missing"; done
+for t in gamemoderun mangohud flatpak; do have "$t" && ok "$t" || warn "$t missing (performance/overlay measurements unavailable)"; done
+[ -x "$R4L" ] && ok "r4l binary: $R4L" || bad "r4l binary missing (cargo build --release)"
 
 echo "-- APK ($APK_DIR)"
 for f in base.apk split_config.x86_64.apk; do
   if [ -f "$APK_DIR/$f" ]; then
     H=$(sha256sum "$APK_DIR/$f" | cut -d' ' -f1)
-    ok "$f présent (sha256 ${H:0:16}…)"
+    ok "$f present (sha256 ${H:0:16}…)"
     case "$f" in
-      base.apk) [ "$H" = "$PIN_BASE" ] || warn "hash base.apk != version épinglée (mise à jour Roblox ?)" ;;
-      split_config.x86_64.apk) [ "$H" = "$PIN_SPLIT" ] || warn "hash split != version épinglée (mise à jour Roblox ?)" ;;
+      base.apk) [ "$H" = "$PIN_BASE" ] || warn "base.apk hash != pinned version (Roblox update?)" ;;
+      split_config.x86_64.apk) [ "$H" = "$PIN_SPLIT" ] || warn "split hash != pinned version (Roblox update?)" ;;
     esac
   else
-    bad "$f absent (fournir les APK Roblox officiels dans $APK_DIR ou R4L_APK_DIR)"
+    bad "$f missing (provide the official Roblox APKs in $APK_DIR or R4L_APK_DIR)"
   fi
 done
 
@@ -57,15 +57,15 @@ if [ -f "$APK_DIR/split_config.x86_64.apk" ] && have apksigner; then
     if [ "$CERT" = "$PIN_CERT" ]; then
       ok "signature $f: CN=Roblox Corporation (cert SHA-256 ${CERT:0:16}…)"
     else
-      bad "signature $f inattendue (obtenu: ${CERT:-aucune}) — NE PAS EXÉCUTER"
+      bad "unexpected signature for $f (got: ${CERT:-none}) — DO NOT RUN"
     fi
   done
 fi
 
 if [ -x "$R4L" ]; then
-  echo "-- selftest chargeur"
+  echo "-- loader selftest"
   "$R4L" selftest >/dev/null 2>&1 && ok "r4l selftest" || bad "r4l selftest"
 fi
 
-echo "== résultat: $([ $FAIL -eq 0 ] && echo OK || echo ECHEC) =="
+echo "== result: $([ $FAIL -eq 0 ] && echo OK || echo FAILED) =="
 exit $FAIL

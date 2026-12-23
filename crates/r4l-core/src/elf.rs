@@ -77,7 +77,7 @@ pub fn decode_android_rela(data: &[u8]) -> Result<Vec<Rela>, String> {
 
     // L'en-tete de section est le magic "APS2" suivi du flux SLEB128.
     if data.len() < 4 || &data[0..4] != b"APS2" {
-        return Err("android.rela: magic APS2 absent".into());
+        return Err("android.rela: missing APS2 magic".into());
     }
     let mut d = Sleb { b: &data[4..], p: 0 };
     let mut nxt = || d.next().ok_or_else(|| "android.rela: flux SLEB128 tronque".to_string());
@@ -179,15 +179,15 @@ fn cstr(b: &[u8], off: usize) -> String {
 impl ElfInfo {
     pub fn parse(b: &[u8]) -> Result<ElfInfo, String> {
         if b.len() < 64 || &b[0..4] != b"\x7fELF" {
-            return Err("pas un ELF".into());
+            return Err("not an ELF file".into());
         }
         if b[4] != 2 || b[5] != 1 {
-            return Err("ELF non 64-bit little-endian".into());
+            return Err("ELF is not 64-bit little-endian".into());
         }
         let e_type = rd_u16(b, 16);
         let e_machine = rd_u16(b, 18);
         if e_machine != 62 {
-            return Err(format!("machine ELF {e_machine} != x86_64 (62)"));
+            return Err(format!("ELF machine {e_machine} != x86_64 (62)"));
         }
         let _ = e_type;
         let e_phoff = rd_u64(b, 32) as usize;
@@ -211,7 +211,7 @@ impl ElfInfo {
             .phdrs
             .iter()
             .find(|p| p.typ == PT_DYNAMIC)
-            .ok_or("PT_DYNAMIC absent")?;
+            .ok_or("PT_DYNAMIC missing")?;
         let dyn_off = dyn_ph.offset as usize;
         let dyn_sz = dyn_ph.filesz as usize;
         let mut tags: Vec<(i64, u64)> = Vec::new();
@@ -234,8 +234,8 @@ impl ElfInfo {
             None
         };
         let get = |t: i64| -> Option<u64> { tags.iter().find(|x| x.0 == t).map(|x| x.1) };
-        let strtab = get(DT_STRTAB).and_then(vaddr_to_off).ok_or("DT_STRTAB introuvable")?;
-        let symtab = get(DT_SYMTAB).and_then(vaddr_to_off).ok_or("DT_SYMTAB introuvable")?;
+        let strtab = get(DT_STRTAB).and_then(vaddr_to_off).ok_or("DT_STRTAB not found")?;
+        let symtab = get(DT_SYMTAB).and_then(vaddr_to_off).ok_or("DT_SYMTAB not found")?;
         for (t, v) in &tags {
             if *t == DT_NEEDED {
                 info.needed.push(cstr(b, strtab + *v as usize));

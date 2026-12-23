@@ -399,7 +399,7 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
     let (class, name, sig) = match info {
         Some(m) => (m.class, m.name, m.sig),
         None => {
-            log(&format!("appel JNI (method={mid:#x} inconnu, args={raw_args:#x?})"));
+            log(&format!("JNI call (unknown method={mid:#x}, args={raw_args:#x?})"));
             return 0;
         }
     };
@@ -427,7 +427,7 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
             let initial = String::from_utf8_lossy(&bytes[..end]).to_string();
             let mut tb = textbox().lock().unwrap();
             *tb = (id, initial.clone());
-            log(&format!("showKeyboard(id={id:#x}, texte initial {} octets, manuel={})", end, args.get(1).copied().unwrap_or(0)));
+            log(&format!("showKeyboard(id={id:#x}, initial text {} bytes, manual={})", end, args.get(1).copied().unwrap_or(0)));
             drop(tb);
             if let Some(ti) = *textbox_info().lock().unwrap() {
                 unsafe { r4l_text_overlay_set_rect(ti.x, ti.y, ti.w, ti.h, ti.font_size, ti.text_color) };
@@ -454,9 +454,9 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
             let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
             log("gameDidLeave -> nativeOnFragmentStop()");
             f(env_ptr(), target);
-            log("gameDidLeave -> nativeOnFragmentStop() termine");
+            log("gameDidLeave -> nativeOnFragmentStop() finished");
         } else {
-            log("gameDidLeave -> nativeOnFragmentStop absent");
+            log("gameDidLeave -> nativeOnFragmentStop missing");
         }
         // Cote Java, quitter un jeu termine l'ExperienceSession et ramene
         // l'activite au menu : la LuaApp est reinitialisee (stage
@@ -466,7 +466,7 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
         if std::env::var("R4L_LEAVE_FIX").map(|v| v != "0").unwrap_or(true) {
             let delay_ms: u64 = std::env::var("R4L_LEAVE_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(900);
             *leave_restart_slot().lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_millis(delay_ms));
-            log(&format!("gameDidLeave -> reinitialisation LuaApp programmee dans {delay_ms} ms"));
+            log(&format!("gameDidLeave -> LuaApp reinit scheduled in {delay_ms} ms"));
         }
         return 0;
     }
@@ -843,7 +843,7 @@ fn log(msg: &str) {
     if n < limit {
         eprintln!("[r4l:jni] {msg}");
     } else if n == 1200 {
-        eprintln!("[r4l:jni] (limite d'affichage atteinte)");
+        eprintln!("[r4l:jni] (log limit reached)");
     }
 }
 
@@ -1447,7 +1447,7 @@ fn outcome_from_ret(ret: i32) -> JniOutcome {
 /// Le fils peut planter sans tuer l'appelant ; le signal est rapporte.
 pub fn run_jni_onload(path: &Path) -> Result<JniOutcome, String> {
     let lib = crate::loader::LoadedLib::load(path)?;
-    let addr = lib.export_addr("JNI_OnLoad").ok_or("JNI_OnLoad absent des exports")?;
+    let addr = lib.export_addr("JNI_OnLoad").ok_or("JNI_OnLoad missing from exports")?;
     // Force l'initialisation des tables avant le fork.
     let vm = vm_ptr();
     let _ = env_ptr();
@@ -1456,24 +1456,24 @@ pub fn run_jni_onload(path: &Path) -> Result<JniOutcome, String> {
         // Mode debug : execution dans le processus courant (pour gdb).
         log(&format!("JNI_OnLoad @ {addr:#x}, vm={vm:p}, env={:p}", env_ptr()));
         let n = unsafe { lib.run_init() };
-        log(&format!("{n} constructeur(s) ELF executes, appel de JNI_OnLoad"));
+        log(&format!("{n} ELF constructor(s) executed, calling JNI_OnLoad"));
         let r = f(vm, std::ptr::null_mut());
-        log(&format!("JNI_OnLoad a retourne {r:#x}"));
+        log(&format!("JNI_OnLoad returned {r:#x}"));
         return Ok(outcome_from_ret(r));
     }
     let mut fds = [-1i32; 2];
     if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
-        return Err("pipe a echoue".into());
+        return Err("pipe failed".into());
     }
     let pid = unsafe { fork() };
     if pid < 0 {
         unsafe { close(fds[0]); close(fds[1]); }
-        return Err("fork a echoue".into());
+        return Err("fork failed".into());
     }
     if pid == 0 {
         unsafe { close(fds[0]); }
         let n = unsafe { lib.run_init() };
-        log(&format!("{n} constructeur(s) ELF executes, appel de JNI_OnLoad"));
+        log(&format!("{n} ELF constructor(s) executed, calling JNI_OnLoad"));
         let r = f(vm, std::ptr::null_mut());
         let bytes = r.to_ne_bytes();
         unsafe {
@@ -1496,14 +1496,14 @@ pub fn run_jni_onload(path: &Path) -> Result<JniOutcome, String> {
     let code = (status >> 8) & 0xff;
     let code_signed = if code >= 128 { code - 256 } else { code };
     if sig != 0 {
-        log(&format!("JNI_OnLoad: le fils est mort par signal {sig}"));
+        log(&format!("JNI_OnLoad: child died with signal {sig}"));
         return Ok(JniOutcome { signal: sig, ret: code_signed, ok: false });
     }
     if got == 4 {
-        log(&format!("JNI_OnLoad a retourne {ret:#x}"));
+        log(&format!("JNI_OnLoad returned {ret:#x}"));
         return Ok(outcome_from_ret(ret));
     }
-    log(&format!("JNI_OnLoad: sortie anticipate du fils (exit {code_signed})"));
+    log(&format!("JNI_OnLoad: child exited early (exit {code_signed})"));
     Ok(JniOutcome { signal: 0, ret: code_signed, ok: false })
 }
 
@@ -1596,7 +1596,7 @@ fn load_cookie_file(path: &str) -> Option<String> {
             s.to_string()
         };
         if !header.is_empty() {
-            log(&format!("cookies charges depuis {p} ({} octets)", header.len()));
+            log(&format!("cookies loaded from {p} ({} bytes)", header.len()));
             return Some(header);
         }
     }
@@ -1677,11 +1677,11 @@ fn persist_engine_cookies(lib: &crate::loader::LoadedLib, env: *mut c_void, doma
     }
     match write_cookie_file(path, &data) {
         Ok(()) => {
-            log(&format!("cookies de session exportes vers {path} ({} octets)", data.len()));
+            log(&format!("session cookies exported to {path} ({} bytes)", data.len()));
             true
         }
         Err(e) => {
-            log(&format!("echec export des cookies vers {path}: {e}"));
+            log(&format!("failed to export cookies to {path}: {e}"));
             false
         }
     }
@@ -1708,7 +1708,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         }
     }
     let n = unsafe { lib.run_init() };
-    log(&format!("{n} constructeur(s) ELF executes"));
+    log(&format!("{n} ELF constructor(s) executed"));
     let f_onload: extern "C" fn(*mut c_void, *mut c_void) -> i32 = unsafe { std::mem::transmute(onload) };
     let r_load = f_onload(vm, std::ptr::null_mut());
     log(&format!("JNI_OnLoad -> {r_load:#x}"));
@@ -1747,11 +1747,11 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                 let _ = std::fs::create_dir_all(dir);
                 let s = new_pinned_string(dir);
                 let f: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr) };
-                log(&format!("appel natif {fn_name}({dir})"));
+                log(&format!("native call {fn_name}({dir})"));
                 f(env, settings_cls, s);
-                log(&format!("{fn_name} termine"));
+                log(&format!("{fn_name} finished"));
             } else {
-                log(&format!("{fn_name} absent des exports"));
+                log(&format!("{fn_name} missing from exports"));
             }
         }
         // La couche Java (rg.a1.X0) transmet les URLs de base au moteur avant
@@ -1760,9 +1760,9 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             let u1 = new_pinned_string("https://www.roblox.com");
             let u2 = new_pinned_string("https://api.roblox.com");
             let f: extern "C" fn(*mut c_void, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
-            log("appel natif nativeSetBaseUrl(https://www.roblox.com, https://api.roblox.com)");
+            log("native call nativeSetBaseUrl(https://www.roblox.com, https://api.roblox.com)");
             f(env, settings_cls, u1, u2);
-            log("nativeSetBaseUrl termine");
+            log("nativeSetBaseUrl finished");
         }
         // Le moteur cherche le bundle de CA embarque dans <filesDir>/exe/cacert.pem
         // et <filesDir>/exe/ssl/cacert.pem (sinon "Failed to load embedded CA
@@ -1776,8 +1776,8 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             if Path::new(src).exists() {
                 for dst in ["/tmp/r4l/files/exe/cacert.pem", "/tmp/r4l/files/exe/ssl/cacert.pem"] {
                     match std::fs::copy(src, dst) {
-                        Ok(n) => log(&format!("cacert.pem copie depuis {src} vers {dst} ({n} octets)")),
-                        Err(e) => log(&format!("echec copie cacert.pem vers {dst}: {e}")),
+                        Ok(n) => log(&format!("cacert.pem copied from {src} to {dst} ({n} bytes)")),
+                        Err(e) => log(&format!("failed to copy cacert.pem to {dst}: {e}")),
                     }
                 }
                 break;
@@ -1807,11 +1807,11 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         }
         None => std::ptr::null_mut(),
     };
-    log(&format!("appel initializeNativeCode(env={env:p}, am={am:p}, cfg={cfg:p})"));
+    log(&format!("call initializeNativeCode(env={env:p}, am={am:p}, cfg={cfg:p})"));
     let f_init: extern "C" fn(*mut c_void, usize, usize, usize, usize, *mut c_void, usize, *mut c_void) -> i64 =
         unsafe { std::mem::transmute(init_addr) };
     let ret = f_init(env, activity, data_dir, obb_dir, ext_dir, am, 0, cfg);
-    log(&format!("initializeNativeCode a retourne {ret:#x}"));
+    log(&format!("initializeNativeCode returned {ret:#x}"));
     // Les cookies sont transmis apres l'initialisation native (comme le fait
     // la couche Java une fois le moteur pret), pour que le client HTTP soit
     // initialise et que les cookies soient repris dans son moteur de cookies.
@@ -1830,12 +1830,12 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                     let d = new_pinned_string(domain);
                     let c = new_pinned_string(&cookies);
                     let f: extern "C" fn(*mut c_void, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
-                    log(&format!("appel natif nativeSetMultipleCookies({domain}, {} octets)", cookies.len()));
+                    log(&format!("native call nativeSetMultipleCookies({domain}, {} bytes)", cookies.len()));
                     f(env, settings_cls, d, c);
-                    log("nativeSetMultipleCookies termine");
+                    log("nativeSetMultipleCookies finished");
                 }
             } else {
-                log(&format!("cookies introuvables ({cookie_path}), demarrage non authentifie"));
+                log(&format!("cookies not found ({cookie_path}), starting unauthenticated"));
             }
         }
     }
@@ -1843,9 +1843,9 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         for stage in ["onStartNative", "onResumeNative"] {
             if let Some(addr) = native_ptr(stage) {
                 let f: extern "C" fn(*mut c_void, usize, i64) = unsafe { std::mem::transmute(addr) };
-                log(&format!("appel {stage}({ret:#x})"));
+                log(&format!("call {stage}({ret:#x})"));
                 f(env, activity, ret);
-                log(&format!("{stage} termine"));
+                log(&format!("{stage} finished"));
             }
         }
         // Surface simulee : Java appelle onSurfaceCreated puis onSurfaceChanged
@@ -1854,22 +1854,22 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         object_classes().lock().unwrap().insert(surface, "android/view/Surface".to_string());
         if let Some(addr) = native_ptr("onSurfaceCreatedNative") {
             let f: extern "C" fn(*mut c_void, usize, i64, usize) = unsafe { std::mem::transmute(addr) };
-            log(&format!("appel onSurfaceCreatedNative({ret:#x}, surface={surface:#x})"));
+            log(&format!("call onSurfaceCreatedNative({ret:#x}, surface={surface:#x})"));
             f(env, activity, ret, surface);
-            log("onSurfaceCreatedNative termine");
+            log("onSurfaceCreatedNative finished");
         }
         if let Some(addr) = native_ptr("onSurfaceChangedNative") {
             let f: extern "C" fn(*mut c_void, usize, i64, usize, i32, i32, i32) =
                 unsafe { std::mem::transmute(addr) };
-            log(&format!("appel onSurfaceChangedNative({ret:#x}, surface={surface:#x}, 1280x720)"));
+            log(&format!("call onSurfaceChangedNative({ret:#x}, surface={surface:#x}, 1280x720)"));
             f(env, activity, ret, surface, 1, 1280, 720);
-            log("onSurfaceChangedNative termine");
+            log("onSurfaceChangedNative finished");
         }
         if let Some(addr) = native_ptr("onSurfaceRedrawNeededNative") {
             let f: extern "C" fn(*mut c_void, usize, i64, usize) = unsafe { std::mem::transmute(addr) };
-            log(&format!("appel onSurfaceRedrawNeededNative({ret:#x}, surface={surface:#x})"));
+            log(&format!("call onSurfaceRedrawNeededNative({ret:#x}, surface={surface:#x})"));
             f(env, activity, ret, surface);
-            log("onSurfaceRedrawNeededNative termine");
+            log("onSurfaceRedrawNeededNative finished");
         }
         // Couche Java simulee : la partie Java de Roblox (uh/f, uh/j0)
         // appelle les methodes natives de NativeGLInterface pour demarrer
@@ -1878,12 +1878,12 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         let call_void0 = |lib: &crate::loader::LoadedLib, name: &str| {
             if let Some(addr) = lib.export_addr(name) {
                 let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
-                log(&format!("appel natif {name}()"));
+                log(&format!("native call {name}()"));
                 f(env, bridge_cls);
-                log(&format!("{name}() termine"));
+                log(&format!("{name}() finished"));
                 true
             } else {
-                log(&format!("{name} absent des exports"));
+                log(&format!("{name} missing from exports"));
                 false
             }
         };
@@ -1893,7 +1893,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             let f: extern "C" fn(*mut c_void, usize, usize) -> usize = unsafe { std::mem::transmute(addr) };
             let flag_cls = make_class("com/roblox/client/flags/FlagJniInterface");
             let arr = make_object("[Ljava/lang/String;");
-            log("appel natif FlagJniInterface.nativeInitializeNativeFlags([])");
+            log("native call FlagJniInterface.nativeInitializeNativeFlags([])");
             let flag_res = f(env, flag_cls, arr);
             log(&format!("nativeInitializeNativeFlags -> {flag_res:#x}"));
         }
@@ -1920,12 +1920,12 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             let mut settings_from_embedded = false;
             let settings_owned = match settings_src.as_deref().map(str::trim) {
                 Some(s) if s.starts_with('{') => {
-                    log(&format!("ClientSettings applicatifs transmis ({} octets)", s.len()));
+                    log(&format!("application ClientSettings passed ({} bytes)", s.len()));
                     s.to_string()
                 }
                 _ => {
                     settings_from_embedded = true;
-                    log(&format!("ClientSettings par defaut integres ({} octets)", DEFAULT_CLIENT_SETTINGS.len()));
+                    log(&format!("default embedded ClientSettings ({} bytes)", DEFAULT_CLIENT_SETTINGS.len()));
                     DEFAULT_CLIENT_SETTINGS.to_string()
                 }
             };
@@ -1939,63 +1939,63 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             let empty = new_pinned_string("");
             let overrides = match overrides_src.as_deref().map(str::trim) {
                 Some(s) if !s.is_empty() => {
-                    log(&format!("FFlags locales transmises ({} octets)", s.len()));
+                    log(&format!("local FFlags passed ({} bytes)", s.len()));
                     new_pinned_string(s)
                 }
                 _ => empty,
             };
-            log("appel natif nativeInitClientSettingsSigned(settings, \"\", overrides, \"\")");
+            log("native call nativeInitClientSettingsSigned(settings, \"\", overrides, \"\")");
             let r = f(env, bridge_cls, settings, empty, overrides, empty);
             log(&format!("nativeInitClientSettingsSigned -> {r}"));
             if let Some(addr2) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativePostClientSettingsLoadedInitialization3") {
                 let f2: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr2) };
                 let list = make_object("java/util/ArrayList");
-                log(&format!("appel natif nativePostClientSettingsLoadedInitialization3({list:#x})"));
+                log(&format!("native call nativePostClientSettingsLoadedInitialization3({list:#x})"));
                 f2(env, bridge_cls, list);
-                log("nativePostClientSettingsLoadedInitialization3 termine");
+                log("nativePostClientSettingsLoadedInitialization3 finished");
             }
             if let Some(addr3) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativePassCurrentDisplayRefreshRate") {
                 let f3: extern "C" fn(*mut c_void, usize, f32) = unsafe { std::mem::transmute(addr3) };
                 f3(env, bridge_cls, 60.0);
-                log("nativePassCurrentDisplayRefreshRate(60) termine");
+                log("nativePassCurrentDisplayRefreshRate(60) finished");
             }
             if let Some(addr4) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeUpdateAdapterInit") {
                 let f4: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr4) };
                 f4(env, bridge_cls);
-                log("nativeUpdateAdapterInit termine");
+                log("nativeUpdateAdapterInit finished");
             }
         }
         call_void0(lib, "Java_com_roblox_engine_jni_NativeGLInterface_nativeGameGlobalInit");
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2InitWithParams") {
             let f: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr) };
             let init_params = make_object("com/roblox/engine/jni/autovalue/InitParams");
-            log(&format!("appel natif nativeAppBridgeV2InitWithParams({init_params:#x})"));
+            log(&format!("native call nativeAppBridgeV2InitWithParams({init_params:#x})"));
             f(env, bridge_cls, init_params);
-            log("nativeAppBridgeV2InitWithParams termine");
+            log("nativeAppBridgeV2InitWithParams finished");
         }
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams") {
             let f: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr) };
             let mut start_app = make_object("com/roblox/engine/jni/autovalue/StartAppParams");
             // Le getter surface() doit renvoyer la surface simulee.
             let _ = &mut start_app;
-            log(&format!("appel natif nativeAppBridgeV2StartAppWithParams({start_app:#x})"));
+            log(&format!("native call nativeAppBridgeV2StartAppWithParams({start_app:#x})"));
             f(env, bridge_cls, start_app);
-            log("nativeAppBridgeV2StartAppWithParams termine");
+            log("nativeAppBridgeV2StartAppWithParams finished");
         }
         // En Java, l'activite appelle nativeAppBridgeStartLuaAppDM() pour
         // initialiser la LuaApp (chargement du DataModelPatch verifie).
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeStartLuaAppDM") {
             let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
-            log("appel natif nativeAppBridgeStartLuaAppDM()");
+            log("native call nativeAppBridgeStartLuaAppDM()");
             f(env, bridge_cls);
-            log("nativeAppBridgeStartLuaAppDM() termine");
+            log("nativeAppBridgeStartLuaAppDM() finished");
         }
         let pp = make_object("com/roblox/engine/jni/model/PlatformParams");
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams") {
             let f: extern "C" fn(*mut c_void, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
-            log(&format!("appel natif UpdateSurfaceAppWithPlatformParams(surface, {pp:#x})"));
+            log(&format!("native call UpdateSurfaceAppWithPlatformParams(surface, {pp:#x})"));
             f(env, bridge_cls, surface, pp);
-            log("UpdateSurfaceAppWithPlatformParams termine");
+            log("UpdateSurfaceAppWithPlatformParams finished");
         }
         // Par defaut on s'arrete a la LuaApp (menu d'accueil), comme le vrai
         // client au demarrage. R4L_START_GAME=1 lance une experience (place
@@ -2005,7 +2005,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartGameWithParam") {
             let f: extern "C" fn(*mut c_void, usize, usize) -> i32 = unsafe { std::mem::transmute(addr) };
             let start_game = make_object("com/roblox/engine/jni/autovalue/StartGameParams");
-            log(&format!("appel natif nativeAppBridgeV2StartGameWithParam({start_game:#x})"));
+            log(&format!("native call nativeAppBridgeV2StartGameWithParam({start_game:#x})"));
             let r = f(env, bridge_cls, start_game);
             log(&format!("nativeAppBridgeV2StartGameWithParam -> {r}"));
         }
@@ -2014,15 +2014,15 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         // demarrer le rendu.
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2ResumeGameWithPlatformParams") {
             let f: extern "C" fn(*mut c_void, usize, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
-            log(&format!("appel natif ResumeGameWithPlatformParams(surface, {pp:#x}, activity={activity:#x})"));
+            log(&format!("native call ResumeGameWithPlatformParams(surface, {pp:#x}, activity={activity:#x})"));
             f(env, bridge_cls, surface, pp, activity);
-            log("ResumeGameWithPlatformParams termine");
+            log("ResumeGameWithPlatformParams finished");
         }
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams") {
             let f: extern "C" fn(*mut c_void, usize, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
-            log(&format!("appel natif UpdateSurfaceGameWithPlatformParams(surface, {pp:#x}, activity={activity:#x})"));
+            log(&format!("native call UpdateSurfaceGameWithPlatformParams(surface, {pp:#x}, activity={activity:#x})"));
             f(env, bridge_cls, surface, pp, activity);
-            log("UpdateSurfaceGameWithPlatformParams termine");
+            log("UpdateSurfaceGameWithPlatformParams finished");
         }
         }
         // Re-notifie la surface apres StartApp (comme le ferait le
@@ -2046,8 +2046,8 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeCallMessagesFromMainThread") {
                 let pump: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
                 match hold_secs {
-                    Some(s) if s > 0 => log(&format!("pompe nativeCallMessagesFromMainThread pendant {s}s")),
-                    _ => log("pompe nativeCallMessagesFromMainThread jusqu'a fermeture de la fenetre"),
+                    Some(s) if s > 0 => log(&format!("pumping nativeCallMessagesFromMainThread for {s}s")),
+                    _ => log("pumping nativeCallMessagesFromMainThread until the window is closed"),
                 }
                 let input_cls = make_class("com/roblox/engine/jni/NativeInputInterface");
                 let key_f: Option<extern "C" fn(*mut c_void, usize, u8, i32, i32, u8)> = lib
@@ -2090,9 +2090,9 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                         let js = new_pinned_string(text);
                         let cursor = text.encode_utf16().count() as i32;
                         if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
-                            log(&format!("nativePassText(id={id:#x}, {} car., cursor={cursor}, pressed={pressed}, texte={:?})", text.chars().count(), text));
+                            log(&format!("nativePassText(id={id:#x}, {} chars, cursor={cursor}, pressed={pressed}, text={:?})", text.chars().count(), text));
                         } else {
-                            log(&format!("nativePassText(id={id:#x}, {} car., cursor={cursor}, pressed={pressed})", text.chars().count()));
+                            log(&format!("nativePassText(id={id:#x}, {} chars, cursor={cursor}, pressed={pressed})", text.chars().count()));
                         }
                         f(env, bridge_cls, id, js, pressed as u8, cursor);
                     }
@@ -2157,7 +2157,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                             // le bus d'evenements de l'UI reste attache a
                             // l'ancienne session et le clic Play n'emet plus de
                             // demande de lancement d'experience.
-                            log("leave: rejeu du cycle Activity.recreate()");
+                            log("leave: replaying Activity.recreate() lifecycle");
                             // Equivalent Java de uh.j0.t() : signale au moteur que
                             // la session de jeu est terminee (stopDataModel GAME).
                             if std::env::var("R4L_LEAVE_NATIVE").map(|v| v != "0").unwrap_or(true) {
@@ -2165,41 +2165,41 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                     let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
                                     log("leave: nativeAppBridgeV2LeaveGame()");
                                     f(env, bridge_cls);
-                                    log("leave: nativeAppBridgeV2LeaveGame() termine");
+                                    log("leave: nativeAppBridgeV2LeaveGame() finished");
                                 }
                             }
                             if let Some(addr) = native_ptr("nativeAppBridgeV2DestroyApp") {
                                 let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
                                 log("leave: nativeAppBridgeV2DestroyApp()");
                                 f(env, bridge_cls);
-                                log("leave: nativeAppBridgeV2DestroyApp() termine");
+                                log("leave: nativeAppBridgeV2DestroyApp() finished");
                             }
                             if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2InitWithParams") {
                                 let f: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr) };
                                 let init_params = make_object("com/roblox/engine/jni/autovalue/InitParams");
                                 log(&format!("leave: nativeAppBridgeV2InitWithParams({init_params:#x})"));
                                 f(env, bridge_cls, init_params);
-                                log("leave: nativeAppBridgeV2InitWithParams termine");
+                                log("leave: nativeAppBridgeV2InitWithParams finished");
                             }
                             if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams") {
                                 let f: extern "C" fn(*mut c_void, usize, usize) = unsafe { std::mem::transmute(addr) };
                                 let start_app = make_object("com/roblox/engine/jni/autovalue/StartAppParams");
                                 log(&format!("leave: nativeAppBridgeV2StartAppWithParams({start_app:#x})"));
                                 f(env, bridge_cls, start_app);
-                                log("leave: nativeAppBridgeV2StartAppWithParams termine");
+                                log("leave: nativeAppBridgeV2StartAppWithParams finished");
                             }
-                            log("leave: reinitialisation LuaApp (nativeAppBridgeStartLuaAppDM)");
+                            log("leave: reinitializing LuaApp (nativeAppBridgeStartLuaAppDM)");
                             if let Some(addr) = native_ptr("nativeAppBridgeStartLuaAppDM") {
                                 let f: extern "C" fn(*mut c_void, usize) = unsafe { std::mem::transmute(addr) };
                                 f(env, bridge_cls);
-                                log("leave: nativeAppBridgeStartLuaAppDM termine");
+                                log("leave: nativeAppBridgeStartLuaAppDM finished");
                             }
                             if std::env::var("R4L_LEAVE_SURFACE").map(|v| v != "0").unwrap_or(true) {
                                 if let Some(addr) = native_ptr("nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams") {
                                     let f: extern "C" fn(*mut c_void, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
                                     log("leave: UpdateSurfaceAppWithPlatformParams");
                                     f(env, bridge_cls, surface, pp);
-                                    log("leave: UpdateSurfaceAppWithPlatformParams termine");
+                                    log("leave: UpdateSurfaceAppWithPlatformParams finished");
                                 }
                             }
                         }
@@ -2210,7 +2210,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                             if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartGameWithParam") {
                                 let f: extern "C" fn(*mut c_void, usize, usize) -> i32 = unsafe { std::mem::transmute(addr) };
                                 let start_game = make_object("com/roblox/engine/jni/autovalue/StartGameParams");
-                                log(&format!("appel natif differe nativeAppBridgeV2StartGameWithParam({start_game:#x})"));
+                                log(&format!("deferred native call nativeAppBridgeV2StartGameWithParam({start_game:#x})"));
                                 let r = f(env, bridge_cls, start_game);
                                 log(&format!("nativeAppBridgeV2StartGameWithParam differe -> {r}"));
                             }
@@ -2259,7 +2259,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                     let f: extern "C" fn(*mut c_void, usize, usize, usize, usize) = unsafe { std::mem::transmute(addr) };
                                     log(&format!("resize: UpdateSurfaceGameWithPlatformParams(surface, {pp:#x}, activity={activity:#x})"));
                                     f(env, bridge_cls, surface, pp, activity);
-                                    log("resize: UpdateSurfaceGameWithPlatformParams termine");
+                                    log("resize: UpdateSurfaceGameWithPlatformParams finished");
                                 }
                                 if let Some(addr) = native_ptr("onSurfaceChangedNative") {
                                     let f: extern "C" fn(*mut c_void, usize, i64, usize, i32, i32, i32) =
@@ -2448,7 +2448,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                                 let pasted: String = raw.chars().filter(|&c| c != '\r' && c != '\n').collect();
                                 if !pasted.is_empty() {
                                     if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
-                                        log(&format!("collage X11 ({} octets): {:?}", pasted.len(), pasted));
+                                        log(&format!("X11 paste ({} bytes): {:?}", pasted.len(), pasted));
                                     }
                                     let mut tb = textbox().lock().unwrap();
                                     if tb.0 == id {
@@ -2471,7 +2471,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                         if id != 0 {
                             let typed: String = tbuf[..tn as usize].iter().map(|&b| b as char).collect();
                             if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
-                                log(&format!("texte X11 recu ({} octets): {:?}", tn, typed));
+                                log(&format!("X11 text received ({} bytes): {:?}", tn, typed));
                             }
                             let mut tb = textbox().lock().unwrap();
                             if tb.0 == id {
@@ -2484,7 +2484,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                     }
                     std::thread::sleep(std::time::Duration::from_millis(16));
                     if unsafe { r4l_window_closed() } != 0 {
-                        log("fenetre fermee par l'utilisateur");
+                        log("window closed by user");
                         break;
                     }
                     if let Some(s) = hold_secs {
@@ -2493,7 +2493,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                         }
                     }
                 }
-                log("pompe nativeCallMessagesFromMainThread terminee");
+                log("nativeCallMessagesFromMainThread pump finished");
                 // Dernier export des cookies avant sortie propre.
                 let _ = persist_engine_cookies(lib, env, &cookie_domains(), &default_cookie_path());
                 // Sortie immediate : le demontage C++ de libroblox avec des threads
@@ -2541,24 +2541,24 @@ fn audio_close() {
 /// onStart/onResume) dans un processus fils avec des arguments simules.
 pub fn run_activity_init(path: &Path) -> Result<ActivityOutcome, String> {
     let lib = crate::loader::LoadedLib::load(path)?;
-    let onload = lib.export_addr("JNI_OnLoad").ok_or("JNI_OnLoad absent des exports")?;
+    let onload = lib.export_addr("JNI_OnLoad").ok_or("JNI_OnLoad missing from exports")?;
     let init_name = "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode";
-    let init_addr = lib.export_addr(init_name).ok_or("initializeNativeCode absent des exports")?;
+    let init_addr = lib.export_addr(init_name).ok_or("initializeNativeCode missing from exports")?;
     let vm = vm_ptr();
     let _ = env_ptr();
     if std::env::var_os("R4L_JNI_NOFORK").is_some() {
-        log("mode R4L_JNI_NOFORK : execution dans le processus courant");
+        log("R4L_JNI_NOFORK mode: running in current process");
         let ret = activity_child(&lib, onload, init_addr, vm);
         return Ok(ActivityOutcome { signal: 0, ret, completed: true });
     }
     let mut fds = [-1i32; 2];
     if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
-        return Err("pipe a echoue".into());
+        return Err("pipe failed".into());
     }
     let pid = unsafe { fork() };
     if pid < 0 {
         unsafe { close(fds[0]); close(fds[1]); }
-        return Err("fork a echoue".into());
+        return Err("fork failed".into());
     }
     if pid == 0 {
         unsafe { close(fds[0]); }
@@ -2583,14 +2583,14 @@ pub fn run_activity_init(path: &Path) -> Result<ActivityOutcome, String> {
     let sig = status & 0x7f;
     let code = (status >> 8) & 0xff;
     if sig != 0 {
-        log(&format!("initializeNativeCode: le fils est mort par signal {sig}"));
+        log(&format!("initializeNativeCode: child died with signal {sig}"));
         return Ok(ActivityOutcome { signal: sig, ret: 0, completed: false });
     }
     if got == 8 {
-        log(&format!("initializeNativeCode a retourne {ret:#x}"));
+        log(&format!("initializeNativeCode returned {ret:#x}"));
         return Ok(ActivityOutcome { signal: 0, ret, completed: true });
     }
-    log(&format!("initializeNativeCode: sortie anticipee du fils (exit {code})"));
+    log(&format!("initializeNativeCode: child exited early (exit {code})"));
     Ok(ActivityOutcome { signal: 0, ret: 0, completed: false })
 }
 

@@ -10,7 +10,7 @@ if [[ -f "$BACKUP" ]]; then
     mkdir -p "$(dirname "$SETTINGS")"
     cp "$BACKUP" "$SETTINGS"
     rm -f "$BACKUP"
-    echo "[options] reglages graphiques d'origine restaures."
+    echo "[options] original graphics settings restored."
 fi
-echo "[options] preset desactive : retour aux flags par defaut (config/flags_full_phase0.json)."
-echo "[options] lance: ./scripts/play.sh"
+echo "[options] preset disabled: back to default flags (config/flags_full_phase0.json)."
+echo "[options] launch: ./scripts/play.sh"

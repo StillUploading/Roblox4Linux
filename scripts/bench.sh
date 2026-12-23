@@ -20,4 +20,4 @@ else
   GAMEMODERUN=""
 fi
 MANGOHUD=1 MANGOHUD_CONFIG="$MH" $GAMEMODERUN "$ROOT_DIR/scripts/play.sh" "$PLACE" "$SECS"
-echo "[r4l-bench] terminé. Analyse : python3 scripts/bench_parse.py $CSV"
+echo "[r4l-bench] done. Analyze: python3 scripts/bench_parse.py $CSV"

@@ -34,7 +34,7 @@ fn u32le(b: &[u8], o: usize) -> u32 {
 }
 impl Apk {
     pub fn open(path: &Path) -> Result<Apk, String> {
-        let bytes = fs::read(path).map_err(|e| format!("lecture {}: {e}", path.display()))?;
+        let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         // EOCD : scan des 64K derniers octets
         let min = bytes.len().saturating_sub(65557);
         let mut eocd = None;
@@ -49,18 +49,18 @@ impl Apk {
             }
             i -= 1;
         }
-        let eocd = eocd.ok_or("EOCD introuvable (pas un ZIP/APK)")?;
+        let eocd = eocd.ok_or("EOCD not found (not a ZIP/APK)")?;
         let count = u16le(&bytes, eocd + 10) as usize;
         let cd_size = u32le(&bytes, eocd + 12) as u64;
         let cd_off = u32le(&bytes, eocd + 16) as u64;
         if cd_off == 0xffff_ffff || cd_size == 0xffff_ffff {
-            return Err("ZIP64 non gere".into());
+            return Err("ZIP64 not supported".into());
         }
         let mut entries = Vec::with_capacity(count);
         let mut p = cd_off as usize;
         for _ in 0..count {
             if bytes.get(p..p + 4) != Some(&[0x50, 0x4b, 0x01, 0x02]) {
-                return Err(format!("entree CD invalide a l'offset {p}"));
+                return Err(format!("invalid CD entry at offset {p}"));
             }
             let method = u16le(&bytes, p + 10);
             let crc = u32le(&bytes, p + 16);
@@ -111,11 +111,11 @@ impl Apk {
 
     /// Extrait une entree. Method 0 = copie directe ; sinon fallback `unzip -p`.
     pub fn read(&self, name: &str) -> Result<Vec<u8>, String> {
-        let e = self.find(name).ok_or_else(|| format!("entree absente: {name}"))?;
+        let e = self.find(name).ok_or_else(|| format!("missing entry: {name}"))?;
         if e.method == 0 {
             let lo = e.local_off as usize;
             if self.bytes.get(lo..lo + 4) != Some(&[0x50, 0x4b, 0x03, 0x04]) {
-                return Err(format!("en-tete local invalide pour {name}"));
+                return Err(format!("invalid local header for {name}"));
             }
             let fnlen = u16le(&self.bytes, lo + 26) as usize;
             let extralen = u16le(&self.bytes, lo + 28) as usize;
@@ -124,10 +124,10 @@ impl Apk {
             let data = self
                 .bytes
                 .get(start..end)
-                .ok_or_else(|| format!("tronque: {name}"))?
+                .ok_or_else(|| format!("truncated: {name}"))?
                 .to_vec();
             if crc32(&data) != e.crc {
-                return Err(format!("CRC32 invalide pour {name}"));
+                return Err(format!("invalid CRC32 for {name}"));
             }
             Ok(data)
         } else {
@@ -139,10 +139,10 @@ impl Apk {
                 .map_err(|er| io::Error::new(io::ErrorKind::Other, er.to_string()))
                 .map_err(|e| e.to_string())?;
             if !out.status.success() {
-                return Err(format!("unzip -p a echoue pour {name}"));
+                return Err(format!("unzip -p failed for {name}"));
             }
             if crc32(&out.stdout) != e.crc {
-                return Err(format!("CRC32 invalide pour {name} (deflate)"));
+                return Err(format!("invalid CRC32 for {name} (deflate)"));
             }
             Ok(out.stdout)
         }

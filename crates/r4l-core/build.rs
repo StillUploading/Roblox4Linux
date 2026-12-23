@@ -14,8 +14,8 @@ fn main() {
         let ok = Command::new("gcc")
             .args(["-O2", "-fPIC", "-Wall", "-Wextra", "-c", src, "-o", &obj])
             .status()
-            .expect("gcc introuvable");
-        assert!(ok.success(), "compilation du shim {src} echouee");
+            .expect("gcc not found");
+        assert!(ok.success(), "failed to compile shim {src}");
         objs.push(obj);
     }
     let ok = Command::new("ar")
@@ -23,8 +23,8 @@ fn main() {
         .arg(&lib)
         .args(&objs)
         .status()
-        .expect("ar introuvable");
-    assert!(ok.success(), "archive du shim echouee");
+        .expect("ar not found");
+    assert!(ok.success(), "failed to archive shim");
     println!("cargo:rustc-link-search=native={out}");
     println!("cargo:rustc-link-lib=static=r4lshim");
 }

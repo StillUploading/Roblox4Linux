@@ -34,12 +34,12 @@ case "${1:-}" in
         MODE="home"
         ;;
     -*)
-        echo "option inconnue: $1 (usage: play.sh [secondes] | play.sh <place_id> [secondes])" >&2
+        echo "unknown option: $1 (usage: play.sh [seconds] | play.sh <place_id> [seconds])" >&2
         exit 2
         ;;
     *)
         if [[ ! "$1" =~ ^[0-9]+$ ]]; then
-            echo "place_id invalide: $1 (nombre attendu, ou rien pour le menu)" >&2
+            echo "invalid place_id: $1 (number expected, or nothing for the menu)" >&2
             exit 2
         fi
         MODE="game"
@@ -49,18 +49,18 @@ case "${1:-}" in
 esac
 
 if [[ ! -x "$R4L_BIN" ]]; then
-    echo "r4l introuvable: $R4L_BIN (lancer: cargo build --release)" >&2
+    echo "r4l not found: $R4L_BIN (run: cargo build --release)" >&2
     exit 1
 fi
 if [[ ! -f "$SO" || ! -d "$ASSETS/assets" ]]; then
     R4L_ROOT="$R4L_ROOT" "$ROOT_DIR/scripts/prepare.sh"
 fi
 if [[ ! -f "$SO" ]]; then
-    echo "libroblox.so introuvable: $SO" >&2
+    echo "libroblox.so not found: $SO" >&2
     exit 1
 fi
 if [[ ! -d "$ASSETS/assets" ]]; then
-    echo "assets Roblox introuvables: $ASSETS/assets" >&2
+    echo "Roblox assets not found: $ASSETS/assets" >&2
     exit 1
 fi
 
@@ -86,10 +86,10 @@ rm -rf "$R4L_ROOT/files/appData/logs"
 export DISPLAY="${DISPLAY:-:0.0}"
 if [[ -n "$HOLD" ]]; then
     export R4L_HOLD="$HOLD"
-    DUREE="pendant ${HOLD}s"
+    DURATION="${HOLD}s"
 else
     unset R4L_HOLD || true
-    DUREE="jusqu'a fermeture de la fenetre"
+    DURATION="until window is closed"
 fi
 export R4L_LOG_BASE="${R4L_LOG_BASE:-1}"
 export R4L_JNI_NOFORK="${R4L_JNI_NOFORK:-1}"
@@ -97,15 +97,15 @@ export R4L_JNI_NOFORK="${R4L_JNI_NOFORK:-1}"
 # Preset de flags optionnel (options/ultra.sh -> options/active_flags.json).
 if [[ -z "${R4L_CLIENT_SETTINGS_FILE:-}" && -f "$ROOT_DIR/options/active_flags.json" ]]; then
     export R4L_CLIENT_SETTINGS_FILE="$ROOT_DIR/options/active_flags.json"
-    echo "[play] preset de flags actif: options/active_flags.json"
+    echo "[play] active flags preset: options/active_flags.json"
 fi
 
 if [[ "$MODE" == "game" ]]; then
     export R4L_START_GAME=1
     export R4L_PLACE_ID="$PLACE"
-    echo "[play] experience place $PLACE ($DUREE) (DISPLAY=$DISPLAY)"
+    echo "[play] experience place $PLACE ($DURATION) (DISPLAY=$DISPLAY)"
 else
-    echo "[play] menu Home ($DUREE) (DISPLAY=$DISPLAY)"
+    echo "[play] Home menu ($DURATION) (DISPLAY=$DISPLAY)"
 fi
 
 cd "$ROOT_DIR"

@@ -184,7 +184,7 @@ static void gfx_init(void) {
     p_eglTerminate = (EGLBoolean (*)(EGLDisplay))dlsym(g_egl_lib, "eglTerminate");
     p_eglSwapBuffers = (EGLBoolean (*)(EGLDisplay, EGLSurface))dlsym(g_egl_lib, "eglSwapBuffers");
     if (!p_eglGetDisplay || !p_eglGetProcAddress || !p_eglCreateWindowSurface) {
-        fprintf(stderr, "[r4l:gfx] symboles EGL introuvables\n");
+        fprintf(stderr, "[r4l:gfx] EGL symbols not found\n");
         return;
     }
 
@@ -234,7 +234,7 @@ static void gfx_init(void) {
     x_move_resize_window = (int (*)(void *, unsigned long, int, int, unsigned int, unsigned int))dlsym(g_x11_lib, "XMoveResizeWindow");
     x_set_wm_protocols = (int (*)(void *, unsigned long, unsigned long *, int))dlsym(g_x11_lib, "XSetWMProtocols");
     if (!x_open || !x_root || !x_create || !x_map) {
-        fprintf(stderr, "[r4l:gfx] symboles X11 introuvables\n");
+        fprintf(stderr, "[r4l:gfx] X11 symbols not found\n");
         return;
     }
     x_set_error_handler = (int (*)(void *))dlsym(g_x11_lib, "XSetErrorHandler");
@@ -247,7 +247,7 @@ static void gfx_init(void) {
     }
     g_x_dpy = x_open(disp);
     if (!g_x_dpy) {
-        fprintf(stderr, "[r4l:gfx] XOpenDisplay(%s) a echoue\n", disp);
+        fprintf(stderr, "[r4l:gfx] XOpenDisplay(%s) failed\n", disp);
         return;
     }
     unsigned long root = x_root(g_x_dpy);
@@ -346,12 +346,12 @@ static void gfx_init(void) {
         g_egl_dpy = p_eglGetDisplay((EGLNativeDisplayType)g_x_dpy);
     }
     if (!g_egl_dpy) {
-        fprintf(stderr, "[r4l:gfx] eglGetDisplay X11 a echoue (err 0x%x)\n",
+        fprintf(stderr, "[r4l:gfx] eglGetDisplay X11 failed (err 0x%x)\n",
                 p_eglGetError ? (unsigned)p_eglGetError() : 0u);
         return;
     }
     g_gfx_state = 1;
-    gfx_log("EGL/GLES hote initialise (X11/Mesa, fenetre 1280x720)");
+    gfx_log("host EGL/GLES initialized (X11/Mesa, 1280x720 window)");
 }
 
 static EGLBoolean (*p_eglQuerySurface)(EGLDisplay, EGLSurface, EGLint, EGLint *) = NULL;

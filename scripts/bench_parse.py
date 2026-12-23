@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Analyse un CSV MangoHud (fps, frametime, cpu_load, gpu_load, ram, vram).
+"""Analyze a MangoHud CSV (fps, frametime, cpu_load, gpu_load, ram, vram).
 
-Usage: bench_parse.py <fichier.csv>
+Usage: bench_parse.py <file.csv>
 Sort: avg FPS, 1% low, 0.1% low, p99 frametime (ms), CPU%, GPU%, RAM, VRAM.
 """
 import csv
@@ -68,15 +68,15 @@ def main():
     # 1% low : FPS moyen sur le 1% des trames les plus lentes
     one_low = pct(fps, 1)
     low01 = pct(fps, 0.1)
-    print(f"échantillons      : {len(rows)}")
-    print(f"FPS moyen         : {fmt(avg(fps))}")
+    print(f"samples           : {len(rows)}")
+    print(f"average FPS       : {fmt(avg(fps))}")
     print(f"1% low (approx.)  : {fmt(one_low)}")
     print(f"0.1% low (approx.): {fmt(low01)}")
     print(f"frametime p99 (ms): {fmt(pct(ft, 1))}")
-    print(f"CPU moyen (%)     : {fmt(avg(cpu))}")
-    print(f"GPU moyen (%)     : {fmt(avg(gpu))}")
-    print(f"RAM moyenne (Mo)  : {fmt(avg(ram))}")
-    print(f"VRAM moyenne (Mo) : {fmt(avg(vram))}")
+    print(f"average CPU (%)   : {fmt(avg(cpu))}")
+    print(f"average GPU (%)   : {fmt(avg(gpu))}")
+    print(f"average RAM (MiB) : {fmt(avg(ram))}")
+    print(f"average VRAM (MiB): {fmt(avg(vram))}")
     return 0
 
 

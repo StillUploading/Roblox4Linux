@@ -16,12 +16,12 @@ BACKUP="$ROOT_DIR/options/active_settings_backup.xml"
 
 DISTANCE="${1:-${R4L_RENDER_DISTANCE:-40}}"
 if ! [[ "$DISTANCE" =~ ^[0-9]+$ ]]; then
-    echo "[options] distance invalide: $DISTANCE (entier 10..100 attendu)" >&2
+    echo "[options] invalid distance: $DISTANCE (expected integer 10..100)" >&2
     exit 2
 fi
 if (( DISTANCE < 10 )); then DISTANCE=10; fi
 if (( DISTANCE > 100 )); then DISTANCE=100; fi
-if [[ ! -f "$BASE" ]]; then echo "[options] base introuvable: $BASE" >&2; exit 1; fi
+if [[ ! -f "$BASE" ]]; then echo "[options] base file not found: $BASE" >&2; exit 1; fi
 
 python3 - "$BASE" "$OUT" "$DISTANCE" <<'PY'
 import json, sys
@@ -70,7 +70,7 @@ preset = {
 a.update(preset)
 with open(out, "w") as f:
     json.dump({"applicationSettings": a}, f, separators=(",", ":")); f.write("\n")
-print(f"[options] preset ultra_optimized ecrit: {out} ({len(preset)} flags, distance={distance}%)")
+print(f"[options] ultra_optimized preset written: {out} ({len(preset)} flags, distance={distance}%)")
 PY
 
 if [[ -f "$SETTINGS" ]]; then
@@ -96,12 +96,12 @@ changed += set_int("QualityResetLevel", 1)
 changed += set_bool("MaxQualityEnabled", "false")
 changed += set_token("SavedQualityLevel", 1)
 open(p, "w").write(s)
-print(f"[options] qualite graphique forcee au minimum ({changed} reglages modifies)")
+print(f"[options] graphics quality forced to minimum ({changed} settings changed)")
 PY
 else
-    echo "[options] $SETTINGS absent : lance une fois le jeu puis relance ./options/ultra_optimized.sh $DISTANCE."
+    echo "[options] $SETTINGS not found: run the game once, then run ./options/ultra_optimized.sh $DISTANCE again."
 fi
 
-echo "[options] preset ultra_optimized actif (distance de rendu ${DISTANCE}%)."
-echo "[options] regler la distance: ./options/ultra_optimized.sh 25   (10..100)"
-echo "[options] retour aux reglages par defaut: ./options/default.sh"
+echo "[options] ultra_optimized preset active (render distance ${DISTANCE}%)."
+echo "[options] set distance: ./options/ultra_optimized.sh 25   (10..100)"
+echo "[options] return to default settings: ./options/default.sh"

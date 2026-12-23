@@ -86,7 +86,7 @@ pub fn classify(name: &str) -> &'static str {
             return fam;
         }
     }
-    "autre"
+    "other"
 }
 
 /// Symboles glibc dont l'ABI est compatible avec bionic (souvent resolus par

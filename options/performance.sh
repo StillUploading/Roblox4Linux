@@ -7,7 +7,7 @@ OUT="$ROOT_DIR/options/active_flags.json"
 SETTINGS="${R4L_ROOT:-/tmp/r4l}/files/appData/GlobalBasicSettings_13.xml"
 BACKUP="$ROOT_DIR/options/active_settings_backup.xml"
 
-if [[ ! -f "$BASE" ]]; then echo "[options] base introuvable: $BASE" >&2; exit 1; fi
+if [[ ! -f "$BASE" ]]; then echo "[options] base file not found: $BASE" >&2; exit 1; fi
 
 python3 - "$BASE" "$OUT" <<'PY'
 import json, sys
@@ -35,7 +35,7 @@ preset = {
 a.update(preset)
 with open(out, "w") as f:
     json.dump({"applicationSettings": a}, f, separators=(",", ":")); f.write("\n")
-print(f"[options] preset performance ecrit: {out} ({len(preset)} flags modifies, {len(a)} au total)")
+print(f"[options] performance preset written: {out} ({len(preset)} flags changed, {len(a)} total)")
 PY
 
 if [[ -f "$SETTINGS" ]]; then
@@ -61,11 +61,11 @@ changed += set_int("QualityResetLevel", 1)
 changed += set_bool("MaxQualityEnabled", "false")
 changed += set_token("SavedQualityLevel", 1)
 open(p, "w").write(s)
-print(f"[options] qualite graphique Roblox forcee au minimum ({changed} reglages modifies)")
+print(f"[options] Roblox graphics quality forced to minimum ({changed} settings changed)")
 PY
 else
-    echo "[options] $SETTINGS absent : lance une fois le jeu puis relance ./options/performance.sh pour forcer la qualite basse."
+    echo "[options] $SETTINGS not found: run the game once, then run ./options/performance.sh again to force low quality."
 fi
 
-echo "[options] preset performance actif. Lance: ./scripts/play.sh"
-echo "[options] retour aux flags/reglages par defaut: ./options/default.sh"
+echo "[options] performance preset active. Run: ./scripts/play.sh"
+echo "[options] return to default flags/settings: ./options/default.sh"

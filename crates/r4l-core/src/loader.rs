@@ -90,9 +90,9 @@ impl LoadedLib {
     /// Le code n'est PAS execute.
     pub fn load(path: &Path) -> Result<LoadedLib, String> {
         ensure_host_libs();
-        let bytes = std::fs::read(path).map_err(|e| format!("lecture: {e}"))?;
+        let bytes = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
         let info = ElfInfo::parse(&bytes)?;
-        let (lo, hi) = info.load_span().ok_or("aucun PT_LOAD")?;
+        let (lo, hi) = info.load_span().ok_or("no PT_LOAD segment")?;
         let span = (hi - lo) as usize;
         let file = File::open(path).map_err(|e| format!("open: {e}"))?;
 
@@ -107,7 +107,7 @@ impl LoadedLib {
             )
         };
         if base == usize::MAX as *mut c_void {
-            return Err("mmap reservation a echoue".into());
+            return Err("mmap reservation failed".into());
         }
         let base = base as *mut u8;
         if std::env::var_os("R4L_LOG_BASE").is_some() {
@@ -143,7 +143,7 @@ impl LoadedLib {
                     )
                 };
                 if r == usize::MAX as *mut c_void {
-                    return Err(format!("mmap PT_LOAD a echoue (vaddr {:#x})", p.vaddr));
+                    return Err(format!("mmap PT_LOAD failed (vaddr {:#x})", p.vaddr));
                 }
                 // Si l'offset n'est pas aligne sur la page, le noyau applique
                 // le decalage via MAP_FIXED ; on suppose p_offset == p_vaddr mod PAGE.
@@ -162,7 +162,7 @@ impl LoadedLib {
                     )
                 };
                 if r == usize::MAX as *mut c_void {
-                    return Err("mmap .bss a echoue".into());
+                    return Err("mmap .bss failed".into());
                 }
             }
         }
@@ -232,7 +232,7 @@ impl LoadedLib {
     fn relocate(&mut self) -> Result<(), String> {
         // Le premier passage a mappe les segments avec leurs protections finales.
         // Pour ecrire dans .got/.data nous repassons ces pages en RW+prot d'origine.
-        let (lo, _hi) = self.info.load_span().ok_or("pas de PT_LOAD")?;
+        let (lo, _hi) = self.info.load_span().ok_or("no PT_LOAD")?;
         for p in self.info.phdrs.iter().filter(|p| p.typ == PT_LOAD && p.memsz > 0) {
             let vaddr = page_down(p.vaddr);
             let size = page_up(p.memsz) as usize;

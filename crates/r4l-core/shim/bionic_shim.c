@@ -31,7 +31,7 @@ static void r4l_log(int prio, const char *tag, const char *msg) {
     }
     g_log_count++;
     if (g_log_count == g_log_limit) {
-        fprintf(stderr, "[r4l:log] (limite de %d lignes atteinte, suite supprimee)\n", g_log_limit);
+        fprintf(stderr, "[r4l:log] (limit of %d lines reached, rest suppressed)\n", g_log_limit);
         return;
     }
     static const char lv[] = "??VDIWEF";
@@ -65,7 +65,7 @@ void __android_log_assert(const char *cond, const char *tag, const char *fmt, ..
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt ? fmt : "", ap);
     va_end(ap);
-    fprintf(stderr, "[r4l:log/FATAL][%s] assertion '%s' : %s\n", tag ? tag : "-", cond ? cond : "?", buf);
+    fprintf(stderr, "[r4l:log/FATAL][%s] assertion '%s': %s\n", tag ? tag : "-", cond ? cond : "?", buf);
     abort();
 }
 
@@ -128,7 +128,7 @@ int __system_property_get(const char *name, char *value) {
     static int unknown_logged = 0;
     if (unknown_logged < 50) {
         unknown_logged++;
-        fprintf(stderr, "[r4l:prop] inconnu: %s\n", name);
+        fprintf(stderr, "[r4l:prop] unknown: %s\n", name);
     }
     value[0] = '\0';
     return 0;
@@ -284,7 +284,7 @@ intptr_t Java_com_roblox_client_purchase_IAPPurchaseManager_nativeFinishPayments
     (void)b;
     (void)c;
     (void)d;
-    fprintf(stderr, "[r4l:shim] IAPPurchaseManager.nativeFinishPayments... appele (stub -> 0)\n");
+    fprintf(stderr, "[r4l:shim] IAPPurchaseManager.nativeFinishPayments... called (stub -> 0)\n");
     return 0;
 }
 
@@ -804,7 +804,7 @@ void *AAssetManager_open(void *mgr, const char *filename, int mode) {
         a->len = n;
         fprintf(stderr, "[r4l:ndk] AAssetManager_open(\"%s\") -> %s (%zu o)\n", filename, found, n);
     } else {
-        fprintf(stderr, "[r4l:ndk] AAssetManager_open(\"%s\") -> absent\n", filename);
+        fprintf(stderr, "[r4l:ndk] AAssetManager_open(\"%s\") -> missing\n", filename);
     }
     free(found);
     return a;
@@ -900,7 +900,7 @@ void *ALooper_prepare(int opts) {
     (void)opts;
     if (!tls_looper) {
         tls_looper = looper_alloc();
-        fprintf(stderr, "[r4l:ndk] ALooper_prepare() -> nouveau looper %p\n", (void *)tls_looper);
+        fprintf(stderr, "[r4l:ndk] ALooper_prepare() -> new looper %p\n", (void *)tls_looper);
     }
     return tls_looper;
 }
@@ -1000,7 +1000,7 @@ static int looper_poll_locked(r4l_looper *l, int timeout_ms, int *out_fd, int *o
     int r = poll(pfds, (nfds_t)n, timeout_ms);
     if (r < 0) {
         if (errno == EINTR) return -3;
-        fprintf(stderr, "[r4l:ndk] ALooper_pollOnce: poll erreur %d\n", errno);
+        fprintf(stderr, "[r4l:ndk] ALooper_pollOnce: poll error %d\n", errno);
         return -4;
     }
     if (r == 0) return -3;
@@ -1123,7 +1123,7 @@ void AConfiguration_delete(void *config) { free(config); }
 void AConfiguration_fromAssetManager(void *config, void *am) {
     (void)am;
     if (config) r4l_config_defaults((r4l_config *)config);
-    fprintf(stderr, "[r4l:ndk] AConfiguration_fromAssetManager -> defauts 1280x720\n");
+    fprintf(stderr, "[r4l:ndk] AConfiguration_fromAssetManager -> defaults 1280x720\n");
 }
 
 void AConfiguration_copy(void *dst, void *src) {
@@ -1441,7 +1441,7 @@ long r4l_generic_stub_c(void) {
     for (int i = 0; i < nseen; i++) if (seen[i] == key) return 0;
     if (nseen < 128) {
         seen[nseen++] = key;
-        fprintf(stderr, "[r4l:jni] appel JNI non implemente depuis libroblox+0x%lx\n", (unsigned long)key);
+        fprintf(stderr, "[r4l:jni] unimplemented JNI call from libroblox+0x%lx\n", (unsigned long)key);
         fflush(stderr);
     }
     return 0;
@@ -1457,7 +1457,7 @@ long r4l_missing_stub_c(void) {
     }
     if (nseen < 512) {
         seen[nseen++] = key;
-        fprintf(stderr, "[r4l:stub] appel non implemente depuis libroblox+0x%lx\n", (unsigned long)key);
+        fprintf(stderr, "[r4l:stub] unimplemented call from libroblox+0x%lx\n", (unsigned long)key);
         fflush(stderr);
     }
     return -1;
@@ -1616,7 +1616,7 @@ int r4l_getaddrinfo(const char *node, const char *service, const struct addrinfo
             if (ai->ai_family == AF_INET && ai->ai_addr) a = &((struct sockaddr_in *)ai->ai_addr)->sin_addr;
             else if (ai->ai_family == AF_INET6 && ai->ai_addr) a = &((struct sockaddr_in6 *)ai->ai_addr)->sin6_addr;
             if (a) inet_ntop(ai->ai_family, a, buf, sizeof buf);
-            fprintf(stderr, "[r4l:net]   premier resultat family=%d socktype=%d addr=%s\n",
+            fprintf(stderr, "[r4l:net]   first result family=%d socktype=%d addr=%s\n",
                     ai->ai_family, ai->ai_socktype, buf);
         }
     }

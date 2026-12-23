@@ -12,7 +12,7 @@ prepare:
 
 report: build
 	./target/release/r4l report > docs/gap-report.txt
-	@echo "rapport écrit dans docs/gap-report.txt"
+	@echo "report written to docs/gap-report.txt"
 
 preflight: build
 	./scripts/preflight.sh

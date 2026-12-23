@@ -26,7 +26,7 @@ SO="$R4L_ROOT/libroblox.so"
 ASSETS="$R4L_ROOT/assets"
 
 if [[ "${R4L_PREPARE_FORCE:-0}" != "1" && -f "$SO" && -d "$ASSETS/assets" ]]; then
-    echo "[prepare] deja pret: $SO + $ASSETS/assets"
+    echo "[prepare] already ready: $SO + $ASSETS/assets"
     exit 0
 fi
 
@@ -42,7 +42,7 @@ if [[ ! -f "$APK_DIR/base.apk" || ! -f "$APK_DIR/split_config.x86_64.apk" ]]; th
     done
     if [[ -n "$BUNDLE" ]]; then
         TMP_APK="$(mktemp -d)"
-        echo "[prepare] decompression du bundle $BUNDLE"
+        echo "[prepare] extracting bundle $BUNDLE"
         unzip -q -o "$BUNDLE" base.apk split_config.x86_64.apk -d "$TMP_APK"
         APK_DIR="$TMP_APK"
     fi
@@ -50,14 +50,14 @@ fi
 
 for f in base.apk split_config.x86_64.apk; do
     if [[ ! -f "$APK_DIR/$f" ]]; then
-        echo "[prepare] APK manquant: $APK_DIR/$f" >&2
-        echo "[prepare] fournir base.apk + split_config.x86_64.apk dans $APK_DIR (ou R4L_APK_DIR)" >&2
+        echo "[prepare] missing APK: $APK_DIR/$f" >&2
+        echo "[prepare] provide base.apk + split_config.x86_64.apk in $APK_DIR (or R4L_APK_DIR)" >&2
         exit 1
     fi
 done
 
 if ! command -v apksigner >/dev/null 2>&1; then
-    echo "[prepare] apksigner requis pour verifier la signature des APK (paquet apksigner / android-sdk-build-tools)" >&2
+    echo "[prepare] apksigner is required to verify the APK signature (apksigner package / android-sdk-build-tools)" >&2
     exit 1
 fi
 
@@ -65,26 +65,26 @@ for f in base.apk split_config.x86_64.apk; do
     H=$(sha256sum "$APK_DIR/$f" | cut -d' ' -f1)
     CERT=$(apksigner verify --print-certs "$APK_DIR/$f" 2>/dev/null | tr -d '\r' | awk -F': ' '/certificate SHA-256 digest/{print $2; exit}' | tr -d '[:space:]')
     if [[ "$CERT" != "$PIN_CERT" ]]; then
-        echo "[prepare] signature refusee pour $f (cert ${CERT:-aucun}, attendu $PIN_CERT)" >&2
+        echo "[prepare] signature rejected for $f (cert ${CERT:-none}, expected $PIN_CERT)" >&2
         exit 1
     fi
     PIN="$PIN_SPLIT"; [[ "$f" == "base.apk" ]] && PIN="$PIN_BASE"
     if [[ "$H" == "$PIN" ]]; then
-        echo "[prepare] $f: sha256 ${H:0:16}... signature Roblox OK"
+        echo "[prepare] $f: sha256 ${H:0:16}... Roblox signature OK"
     else
-        echo "[prepare] $f: sha256 ${H:0:16}... (version differente de la version epinglee, signature Roblox OK)" >&2
+        echo "[prepare] $f: sha256 ${H:0:16}... (different from pinned version, Roblox signature OK)" >&2
     fi
 done
 
 mkdir -p "$R4L_ROOT"
-echo "[prepare] extraction de libroblox.so"
+echo "[prepare] extracting libroblox.so"
 unzip -p "$APK_DIR/split_config.x86_64.apk" lib/x86_64/libroblox.so > "$SO.tmp"
 chmod 644 "$SO.tmp"
 mv -f "$SO.tmp" "$SO"
 
-echo "[prepare] extraction des assets"
+echo "[prepare] extracting assets"
 if [[ "${R4L_PREPARE_FORCE:-0}" == "1" ]]; then rm -rf "$ASSETS"; fi
 mkdir -p "$ASSETS"
 unzip -q -o "$APK_DIR/base.apk" 'assets/*' -d "$ASSETS"
 
-echo "[prepare] pret: $(du -h "$SO" | cut -f1) libroblox.so, $(find "$ASSETS/assets" -type f | wc -l) fichiers assets"
+echo "[prepare] ready: $(du -h "$SO" | cut -f1) libroblox.so, $(find "$ASSETS/assets" -type f | wc -l) asset files"
