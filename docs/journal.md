@@ -495,3 +495,9 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
 - **Problème** : impossible de coller du texte depuis le gestionnaire de mots de passe ou une autre application dans les champs Roblox (login, recherche, chat).
 - **Correctif** : le shim X11 (`crates/r4l-core/shim/egl_gles_shim.c`) détecte Ctrl+V / Ctrl+Shift+V / Shift+Insert, consomme la touche et lit la sélection X11 `CLIPBOARD` (UTF-8, repli `STRING`) sur une connexion X11 dédiée pour ne pas perturber les événements du jeu. Le runtime Rust (`crates/r4l-core/src/jni.rs`) ajoute le texte au champ actif et appelle `syncTextboxTextAndCursorPosition2`.
 - **Validation** : sous Xvfb, collage de `HelloPaste123` dans le champ Username/Email/Phone de l'écran de connexion Roblox : log `collage X11 (13 octets)` puis `syncTextboxTextAndCursorPosition2("HelloPaste123", cursor=13)`.
+
+
+### 11.21 Retour au payload complet des flags
+
+- La réduction à 875 flags (§11.19) provoquait des régressions (texte des champs invisible, comportement de jeu bugué) : elle est annulée.
+- `config/flags_phase0.json` est supprimé et `config/flags_full_phase0.json` (27 929 flags, 1,7 Mo) est restauré tel quel ; `include_str!` pointe de nouveau dessus.

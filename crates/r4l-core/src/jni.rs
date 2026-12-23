@@ -8,7 +8,7 @@ use std::ffi::{c_char, c_void, CStr};
 use std::path::Path;
 // Payload de flags complet valide (client Android x86_64, 2.745.1142)
 // avec DFIntAndroidDeprecationPhase=0 pour eviter l'ecran de mise a jour.
-const DEFAULT_CLIENT_SETTINGS: &str = include_str!("../../../config/flags_phase0.json");
+const DEFAULT_CLIENT_SETTINGS: &str = include_str!("../../../config/flags_full_phase0.json");
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1827,7 +1827,7 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
             // completes (format applicationSettings) s'il est present, sinon
             // un objet vide. Cela active notamment RbxTransport.
             // Priorite : fichier explicite R4L_CLIENT_SETTINGS_FILE, sinon
-            // set minimal embarque dans le binaire (config/flags_phase0.json).
+            // payload complet embarque dans le binaire (config/flags_full_phase0.json).
             let settings_src = std::env::var("R4L_CLIENT_SETTINGS_FILE")
                 .ok()
                 .and_then(|p| std::fs::read_to_string(p).ok());

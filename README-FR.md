@@ -20,6 +20,7 @@ Vérifié localement (code + exécutions réelles, pas seulement de la documenta
 
 Encore incomplet :
 
+- Gros payload de flags embarqué (~27 929 flags, 1,7 Mo) pas encore réduit au strict minimum.
 - 32 symboles NDK non implémentés : 23 `AMedia*` (MediaCodec/MediaFormat), 7 `AImage*`, 2 divers. Le décodage vidéo/image via les API média Android n'est pas disponible.
 - Pas de tests d'intégration automatisés du jeu ou de l'interface ; seuls les tests unitaires de hash et le selftest du chargeur sont automatisés.
 - Pas de packaging Flatpak ni de suite de benchmarks.
@@ -32,7 +33,7 @@ Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur
 - [ ] **Paramètres non sauvegardés** : les paramètres graphiques et la sensibilité de la souris sont réinitialisés à chaque lancement au lieu d'être conservés entre les sessions.
 - [ ] **Fragilité du cache** : un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` contourne le problème en vidant le cache à chaque démarrage.
 - [ ] **API média en stub** : le décodage `AMediaCodec*` / `AImage*` n'est pas implémenté (pas de lecture média Android).
-- [x] ~~**Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit.~~ Réduit de 27 929 à 875 flags (~50 Ko, `config/flags_phase0.json`), validé sur un lancement de jeu réel jusqu'à `onGameLoaded`.
+- [ ] **Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit (tentative de réduction à 875 flags annulée : régressions UI/jeu).
 - [ ] **Dossiers résiduels** : le moteur crée des dossiers vides `ContentProvider_<id>` dans le répertoire de travail.
 - [ ] **Tests automatisés limités** : pas encore de tests automatisés UI/jeu/rejoin.
 - [ ] **Packaging et benchmarks** : le packaging Flatpak et la suite de benchmarks ne sont pas faits.
@@ -176,7 +177,7 @@ apk/                  placer ici les APK officiels (ignoré par git)
 - **Fragilité du cache** : démarrer le moteur avec un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` vide le cache à chaque lancement. C'est un contournement, pas une correction de fond.
 - **Répertoire courant** : le moteur Roblox peut créer des dossiers vides `ContentProvider_<id>` dans le répertoire courant (le lanceur fait `cd` dans le dépôt). Ils sont sans effet et ignorés par git.
 - **Session** : la connexion se fait dans l'interface Roblox ; les cookies de session sont écrits dans `~/.local/share/roblox4linux/cookies` (mode 600 ; l'ancien chemin `/tmp/r4l/cookies` reste lu en secours). Ne pas commiter ni partager ce fichier.
-- **Flags** : set minimal de 875 flags embarqué dans le binaire (`config/flags_phase0.json`) ; surcharge possible via `R4L_CLIENT_SETTINGS_FILE`.
+- **Flags** : le payload complet des flags du client est embarqué dans le binaire (`config/flags_full_phase0.json`) ; surcharge possible via `R4L_CLIENT_SETTINGS_FILE`.
 - **Tests** : la couverture automatisée se limite aux tests de hash et au selftest du chargeur ; les scénarios UI/rendu/entrée/rejoin sont validés manuellement pour l'instant.
 - **Pas encore fait** : packaging Flatpak (M7), suite de benchmarks, décodage média, validation de stabilité longue à grande échelle.
 
