@@ -31,7 +31,7 @@ Encore incomplet :
 - Gros payload de flags embarqué (~27 929 flags, 1,7 Mo) pas encore réduit au strict minimum.
 - 32 symboles NDK non implémentés : 23 `AMedia*` (MediaCodec/MediaFormat), 7 `AImage*`, 2 divers. Le décodage vidéo/image via les API média Android n'est pas disponible.
 - Pas de tests d'intégration automatisés du jeu ou de l'interface ; seuls les tests unitaires de hash et le selftest du chargeur sont automatisés.
-- Pas de packaging Flatpak ni de suite de benchmarks.
+- Pas de packaging Flatpak ni de suite de benchmarks complète/automatisée.
 
 ## À corriger
 
@@ -44,7 +44,7 @@ Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur
 - [ ] **Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit (tentative de réduction à 875 flags annulée : régressions UI/jeu).
 - [x] ~~**Dossiers résiduels** : le moteur crée des dossiers vides `ContentProvider_<id>` dans le répertoire de travail.~~ Plus observé : ils sont créés dans le dossier de cache (`cache/ContentProvider_<id>`), supprimé avec le cache à chaque lancement.
 - [ ] **Tests automatisés limités** : pas encore de tests automatisés UI/jeu/rejoin.
-- [ ] **Packaging et benchmarks** : le packaging Flatpak et la suite de benchmarks ne sont pas faits.
+- [ ] **Packaging et benchmarks** : le packaging Flatpak et la suite de benchmarks complète/automatisée ne sont pas faits (`scripts/bench.sh` et `scripts/bench_parse.py` existent).
 
 ## Fonctionnement
 
@@ -68,22 +68,43 @@ Le moteur Roblox est chargé comme une bibliothèque partagée et piloté via de
 - Linux **x86_64**, noyau ≥ 5.11, CPU avec SSE4.2 (AVX recommandé), affichage X11.
 - Mesa avec EGL/GLESv2 (OpenGL ES) ; ALSA (`libasound2`).
 - Outils de compilation : Rust/Cargo (édition 2021), `gcc`, `ar`.
-- Utilitaires : `apksigner` (Android build-tools), `unzip`, `sha256sum`, `bash`.
+- Utilitaires : `apksigner` (Android build-tools), `unzip`, `sha256sum`, `curl`, `python3`, `strings` (`binutils`), `bash`.
 - Optionnel : `gamemoderun`, `mangohud`, `flatpak` pour benchmarks/performances.
 
 Exemple sur Debian/Ubuntu :
 
 ```bash
 sudo apt-get install -y build-essential cargo apksigner unzip \
-  pkg-config libasound2 \
+  curl python3 binutils pkg-config libasound2 \
   mesa-utils libegl1 libgles2
 ```
 
-## Obtenir les APK Roblox officiels
+## Installer les APK Roblox officiels
 
-**Aucun APK n'est distribué dans ce dépôt.** Vous devez fournir vous-même les APK officiels Roblox Android x86_64.
+**Aucun APK n'est distribué dans ce dépôt.** Vous devez fournir ou télécharger vous-même les APK officiels Roblox Android x86_64.
 
-Fichiers requis (version testée : Roblox **2.745.1142**, versionCode **20136**) :
+### Installation automatique (sans compte)
+
+```bash
+./scripts/install.sh
+```
+
+Le script interroge une source publique sans compte (`rbxoffsets`) pour connaître la dernière version x86_64 disponible, la compare avec les APK déjà installés et **ne télécharge rien si la version installée est à jour ou plus récente**. Si une mise à jour est nécessaire, il télécharge l'APK universel, vérifie :
+
+- le **SHA-256** par rapport aux métadonnées de la source ;
+- la **signature Roblox Corporation** avec `apksigner` ;
+- le package `com.roblox.client` et la version ;
+- la présence de `lib/x86_64/libroblox.so`.
+
+Il installe ensuite les APK dans `./apk/` (ou `~/.local/share/roblox4linux/apk/`) et force `scripts/prepare.sh` pour extraire `libroblox.so` et les assets. Il refuse toute version antérieure à `2.745.1142`.
+
+Options utiles : `--source apkpure|rbxoffsets|auto`, `--dir <dossier>`, `--no-prepare`, `--check-only`. `--source auto` utilise `rbxoffsets` ; `apkpure` peut être forcé, mais son XAPK ne contient actuellement pas de split x86_64.
+
+`scripts/play.sh` effectue cette vérification à chaque lancement : si les APK manquent ou qu'une version plus récente est disponible, il appelle automatiquement `scripts/install.sh` ; si tout est à jour il démarre directement. Hors ligne, il prévient et continue avec les APK existants.
+
+### Installation manuelle
+
+Version testée : Roblox **2.745.1142**, versionCode **20136** :
 
 | Fichier | SHA-256 |
 |---|---|
@@ -94,12 +115,10 @@ Certificat de signature attendu (Roblox Corporation), SHA-256 :
 
 `2bebd189e8d3106401347056c93d045b61e20e22d0c3cbed85474aeb00a3d12a`
 
-Comment les obtenir :
+- Depuis un appareil où Roblox est installé via Google Play, récupérer les APK splittés avec `adb` (`adb shell pm path com.roblox.client`, puis `adb pull`), en gardant `base.apk` et `split_config.x86_64.apk`.
+- Ou télécharger un bundle officiel depuis un miroir (APKMirror, etc.) puis extraire `base.apk` et `split_config.x86_64.apk` du `.apkm` (archive ZIP ; `scripts/prepare.sh` peut aussi le décompresser automatiquement).
 
-- Depuis un appareil où Roblox est installé via Google Play, récupérer les APK splittés avec `adb` (par exemple `adb shell pm path com.roblox.client`, puis `adb pull` de chaque chemin) et garder `base.apk` et le split `x86_64` nommés comme ci-dessus.
-- Ou télécharger le bundle officiel depuis un miroir comme APKMirror (`Roblox 2.745.1142`), puis extraire `base.apk` et `split_config.x86_64.apk` du bundle `.apkm` (c'est une archive ZIP ; `scripts/prepare.sh` peut aussi le décompresser automatiquement).
-
-Placer les deux fichiers dans `./apk/`, ou indiquer le dossier les contenant via `R4L_APK_DIR`, ou les mettre dans `~/.local/share/roblox4linux/apk/`.
+Placer les fichiers dans `./apk/`, ou indiquer le dossier via `R4L_APK_DIR`, ou les mettre dans `~/.local/share/roblox4linux/apk/`.
 
 `scripts/prepare.sh` vérifie la signature Roblox des deux fichiers et refuse tout APK signé par un autre certificat. Ne redistribuez pas les APK ; respectez les conditions d'utilisation de Roblox.
 
@@ -114,7 +133,7 @@ cargo build --release
 ./scripts/play.sh 1818 60         # lance la place 1818 pendant 60 s puis sort proprement
 ```
 
-`scripts/play.sh` appelle automatiquement `scripts/prepare.sh` si `libroblox.so` ou les assets manquent. Dossier de travail par défaut : `/tmp/r4l` (surcharge via `R4L_ROOT`). Le lanceur efface `cache/` et `external/` avant chaque lancement. Par défaut il n'y a pas de minuterie : le runtime se termine proprement quand vous fermez la fenêtre.
+`scripts/play.sh` vérifie les APK au lancement (et appelle `scripts/install.sh` si besoin), puis appelle automatiquement `scripts/prepare.sh` si `libroblox.so` ou les assets manquent. Dossier de travail par défaut : `/tmp/r4l` (surcharge via `R4L_ROOT`). Le lanceur efface `cache/` et `external/` avant chaque lancement. Le dossier `files/` (réglages, stockage persistant) est conservé dans `~/.local/share/roblox4linux/files` et exposé via un lien vers `/tmp/r4l/files` : il survit au nettoyage de `/tmp` et aux redémarrages. `R4L_RESET=1` réinitialise aussi ce dossier persistant. Par défaut il n'y a pas de minuterie : le runtime se termine proprement quand vous fermez la fenêtre.
 
 ### Connexion
 
@@ -150,7 +169,7 @@ R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `R4L_ROOT` | `/tmp/r4l` | Dossier de travail du lanceur (`libroblox.so`, assets, cache, cookies) ; les chemins du moteur restent par défaut dans `/tmp/r4l` |
+| `R4L_ROOT` | `/tmp/r4l` | Dossier de travail temporaire du lanceur (`libroblox.so`, assets, cache) ; les cookies et `files/` persistants sont dans `~/.local/share/roblox4linux/` |
 | `R4L_APK_DIR` | `./apk` ou `~/.local/share/roblox4linux/apk` | Où se trouvent les APK officiels |
 | `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Cookies de session du moteur, exportés et réinjectés automatiquement par `r4l` |
 | `R4L_HOLD` | non défini | Nombre de secondes optionnel avant sortie propre ; non défini, le runtime tourne jusqu'à fermeture de la fenêtre |
@@ -173,7 +192,7 @@ crates/r4l-core/      cœur Rust : parsing APK/ELF, chargeur, pont JNI, stubs, t
   shim/egl_gles_shim.c pont EGL/GLESv2 → Mesa/X11, entrée X11
   shim/audio_shim.c   OpenSL ES/AAudio → ALSA
 crates/r4l-cli/       binaire en ligne de commande `r4l`
-scripts/              prepare.sh, play.sh, preflight.sh, scripts de benchmark
+scripts/              prepare.sh, install.sh, play.sh, preflight.sh, scripts de benchmark
 config/               flags du client Roblox embarqués
 docs/                 ADR d'architecture, roadmap, journal de développement, rapports
 images/brand/         logos r4l (PNG transparents) et images/web/ (favicons, icônes web)
