@@ -38,7 +38,7 @@ Encore incomplet :
 Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur :
 
 - [x] ~~**Session perdue à la fermeture** : il fallait se reconnecter à chaque lancement car les cookies rafraîchis par le moteur n'étaient jamais réécrits.~~ Corrigé : export périodique et à la fermeture vers `~/.local/share/roblox4linux/cookies` (voir journal §11.17).
-- [ ] **Paramètres non sauvegardés** : les paramètres graphiques et la sensibilité de la souris sont réinitialisés à chaque lancement au lieu d'être conservés entre les sessions.
+- [x] ~~**Paramètres non sauvegardés** : les paramètres graphiques et la sensibilité de la souris sont réinitialisés à chaque lancement au lieu d'être conservés entre les sessions.~~ Le dossier `files/` du moteur est désormais persistant dans `~/.local/share/roblox4linux/files` et lié à `/tmp/r4l/files` : les réglages survivent au nettoyage de `/tmp` et aux redémarrages.
 - [ ] **Fragilité du cache** : un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` contourne le problème en vidant le cache à chaque démarrage.
 - [ ] **API média en stub** : le décodage `AMediaCodec*` / `AImage*` n'est pas implémenté (pas de lecture média Android).
 - [ ] **Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit (tentative de réduction à 875 flags annulée : régressions UI/jeu).

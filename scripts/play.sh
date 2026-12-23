@@ -68,19 +68,39 @@ fi
 ps -eo pid,comm | awk '$2=="r4l"{print $1}' | xargs -r kill -9 2>/dev/null || true
 
 mkdir -p "$R4L_ROOT"
+
+# Les reglages du moteur (GlobalBasicSettings_13.xml, stockage persistant...)
+# vivent dans files/. On les place dans ~/.local/share/roblox4linux/files pour
+# qu'ils survivent au nettoyage de /tmp et aux redemarrages, puis on expose ce
+# dossier via un lien dans /tmp/r4l/files.
+PERSIST_FILES="${XDG_DATA_HOME:-$HOME/.local/share}/roblox4linux/files"
+mkdir -p "$(dirname "$PERSIST_FILES")"
+
 if [[ "${R4L_RESET:-0}" == "1" ]]; then
-    rm -rf "$R4L_ROOT/cache" "$R4L_ROOT/files" "$R4L_ROOT/external"
+    rm -rf "$R4L_ROOT/cache" "$R4L_ROOT/external"
+    if [[ -L "$R4L_ROOT/files" ]]; then rm -f "$R4L_ROOT/files"; fi
+    rm -rf "$R4L_ROOT/files"
+    rm -rf "$PERSIST_FILES"
 fi
 
 # Cache : toujours repartir propre pour eviter les etats corrompus/SIGFPE.
 rm -rf "$R4L_ROOT/cache" "$R4L_ROOT/external"
-if [[ ! -d "$R4L_ROOT/files" ]]; then
+
+# Migration : un ancien /tmp/r4l/files (vrai dossier) est fusionne dans le
+# dossier persistant (ses fichiers les plus recents ecrasent les anciens).
+if [[ -d "$R4L_ROOT/files" && ! -L "$R4L_ROOT/files" ]]; then
+    mkdir -p "$PERSIST_FILES"
+    cp -a "$R4L_ROOT/files/." "$PERSIST_FILES/" 2>/dev/null || true
+    rm -rf "$R4L_ROOT/files"
+fi
+if [[ ! -d "$PERSIST_FILES" ]]; then
+    mkdir -p "$PERSIST_FILES"
     if [[ -d "$HYDRATED" ]]; then
-        cp -a "$HYDRATED" "$R4L_ROOT/files"
-    else
-        mkdir -p "$R4L_ROOT/files"
+        cp -a "$HYDRATED/." "$PERSIST_FILES/" 2>/dev/null || true
     fi
 fi
+if [[ -L "$R4L_ROOT/files" ]]; then rm -f "$R4L_ROOT/files"; fi
+ln -sfn "$PERSIST_FILES" "$R4L_ROOT/files"
 rm -rf "$R4L_ROOT/files/appData/logs"
 
 export DISPLAY="${DISPLAY:-:0.0}"

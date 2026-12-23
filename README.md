@@ -38,7 +38,7 @@ Still incomplete:
 Known bugs and missing pieces, roughly in order of user impact:
 
 - [x] ~~**Session lost on exit**: users had to sign in again on every launch because cookies refreshed by the engine were never written back.~~ Fixed: periodic and on-exit export to `~/.local/share/roblox4linux/cookies` (see journal §11.17).
-- [ ] **Settings are not saved**: graphics settings and mouse sensitivity reset on every launch instead of persisting between sessions.
+- [x] ~~**Settings are not saved**: graphics settings and mouse sensitivity reset on every launch instead of persisting between sessions.~~ Engine `files/` is now persisted under `~/.local/share/roblox4linux/files` and linked to `/tmp/r4l/files`, so settings survive `/tmp` cleanup and reboots.
 - [ ] **Cache fragility**: a stale `/tmp/r4l/cache` can trigger a SIGFPE; `scripts/play.sh` works around it by wiping the cache on each start.
 - [ ] **Media APIs are stubs**: `AMediaCodec*` / `AImage*` decoding is not implemented (no Android media playback).
 - [ ] **Oversized embedded flags**: the full client flag payload (~1.7 MB) is embedded and should be reduced (a reduction to 875 flags was reverted: UI/game regressions).
