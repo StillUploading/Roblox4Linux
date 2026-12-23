@@ -1,0 +1,49 @@
+== r4l report == dir: apk
+apk/base.apk
+  sha256        : fff6fcb4b29a8d4ecf294e249ec4dd473a0dcabae01ceb4c063466145742498a
+  taille        : 99.7 Mo
+  entrees zip   : 2370
+  ABI           : (aucune)
+  .so embarquees: 0
+  bloc signature: present (APK Sig Block 42)
+apk/split_config.x86_64.apk
+  sha256        : 51b8f6da1c0844f8d73c7cd59fadadb2741e323f881da92d05d8c025a39da6fb
+  taille        : 51.2 Mo
+  entrees zip   : 13
+  ABI           : x86_64
+  .so embarquees: 8
+  bloc signature: present (APK Sig Block 42)
+
+== lib/x86_64/libroblox.so ==
+  taille : 111.1 Mo
+  sha256 : 8afce3e695d08fe830d7857752c459de9a06c97390c7365a6660827e5d072e78
+  NEEDED : libandroid.so, liblog.so, libOpenMAXAL.so, libmediandk.so, libGLESv2.so, libEGL.so, libOpenSLES.so, libdl.so, libm.so, libc.so
+  exports: 595 | imports: 587 | relocations: 572199
+  JNI_OnLoad exporte: true
+  NEEDED hors shim bionic connu: []
+
+== chargement + relocations ==
+  base          : 0x7f0fca565000 (bias 0x7f0fca565000, span 0x7ebf000)
+  relocations   : 572199 appliquees, 0 ignorees (types non geres)
+  symboles      : 206 via shim, 400 via hote, 33 -> stub, 32 uniques en stub
+  famille                    stubs   (symboles a implementer dans le shim)
+  NDK:AMedia                    23
+  NDK:AImage                     7
+  libc:misc                      2
+  TOTAL                         32
+
+  NDK (30): AImageReader_acquireNextImage, AImageReader_delete, AImageReader_getWindow, AImageReader_newWithUsage, AImage_delete, AImage_getHardwareBuffer, AImage_getTimestamp, AMediaCodec_configure, AMediaCodec_createDecoderByType, AMediaCodec_createEncoderByType, AMediaCodec_delete, AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush, AMediaCodec_getInputBuffer, AMediaCodec_getOutputBuffer, AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer, AMediaCodec_releaseOutputBuffer, AMediaCodec_start, AMediaCodec_stop, AMediaFormat_delete, AMediaFormat_getBuffer, AMediaFormat_getInt32, AMediaFormat_new, AMediaFormat_setBuffer, AMediaFormat_setFloat, AMediaFormat_setInt32, AMediaFormat_setString, AMediaFormat_toString
+
+  GLES (0): 
+
+  EGL (0): 
+
+  host-resolus (extrait): _Exit, __assert, __cmsg_nxthdr, __ctype_get_mb_cur_max, __cxa_atexit, __cxa_finalize, __cxa_thread_atexit_impl, __memcpy_chk, __memmove_chk, __memset_chk, __open_2, __read_chk, __readlink_chk, __register_atfork, __stack_chk_fail, __strcat_chk, __strcpy_chk, __strncpy_chk, __vsnprintf_chk, __vsprintf_chk, _exit, abort, accept, accept4, access, acos, acosf, arc4random_buf, asin, asinf
+
+  autre (0): 
+
+== stabilisation P0 (2026-12-22) ==
+rejoin apres Leave : OK — cycle Activity.recreate() rejoue ; 1818 -> 89638514193211 -> 185655149 valide
+memoire JNI        : refs locales/globales + frames + liberation maps + deduplication classes/methodes/champs
+soak 15 min        : compteurs JNI constants, RSS ~2,25-2,29 Go, variation residuelle dans les arenes du moteur uniquement
+entree touches     : touches bloquees corrigees (FocusOut + XQueryKeymap ~240ms + release en saisie/capture + auto-repeat timestamp)

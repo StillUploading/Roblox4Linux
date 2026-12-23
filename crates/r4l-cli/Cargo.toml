@@ -1,0 +1,12 @@
+[package]
+name = "r4l-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "r4l"
+path = "src/main.rs"
+
+[dependencies]
+r4l-core = { path = "../r4l-core" }

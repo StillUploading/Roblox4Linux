@@ -1,0 +1,24 @@
+== r4l preflight ==
+-- hôte
+  [ OK ] architecture x86_64
+  [ OK ] SSE4.2 présent
+  [ OK ] AVX présent
+  [ OK ] noyau 6.12.113+deb13-amd64 >= 5.11
+  [ OK ] Vulkan: <périphérique hôte>
+-- outils
+  [ OK ] cargo
+  [ OK ] gcc
+  [ OK ] apksigner
+  [ OK ] unzip
+  [ OK ] gamemoderun
+  [ OK ] mangohud
+  [ OK ] flatpak
+  [ OK ] binaire r4l: /path/to/Roblox4Linux/target/release/r4l
+-- APK (/path/to/Roblox4Linux/apk)
+  [ OK ] base.apk présent (sha256 fff6fcb4b29a8d4e…)
+  [ OK ] split_config.x86_64.apk présent (sha256 51b8f6da1c0844f8…)
+  [ OK ] signature base.apk: CN=Roblox Corporation (cert SHA-256 2bebd189e8d31064…)
+  [ OK ] signature split_config.x86_64.apk: CN=Roblox Corporation (cert SHA-256 2bebd189e8d31064…)
+-- selftest chargeur
+  [ OK ] r4l selftest
+== résultat: OK ==

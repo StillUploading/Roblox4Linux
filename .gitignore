@@ -1,0 +1,21 @@
+# Build output
+/target/
+
+# Official Roblox APKs: never committed, see apk/README.md
+/apk/*.apk
+/apk/*.apkm
+*.apk
+*.apkm
+
+# Runtime artefacts / secrets
+/ContentProvider_*/
+ContentProvider_*/
+cookies
+*.sqlite
+*.log
+__pycache__/
+*.pyc
+
+# Local workspace state
+/tmp/
+.DS_Store

@@ -1,0 +1,178 @@
+# Roblox4Linux (`r4l`)
+
+**Experimental Linux x86_64 runtime for the official Roblox Android x86_64 client** — no Wine, no Android emulator, no VM, and no ARM translation.
+
+The Roblox Windows client cannot run under Wine (Hyperion/Byfron), but Roblox publishes an Android APK containing a native x86_64 ELF (`libroblox.so`). Roblox4Linux implements, in Rust and C, the minimal Android userspace that this binary needs on top of the Linux kernel.
+
+> **Project status: working prototype, not a finished product.** Verified on a test machine: APK loading (572,199 relocations), Roblox Home menu, and direct join of an experience up to `onGameLoaded()`. See [Status](#status) and [Known limitations](#known-limitations).
+
+[Version française](README-FR.md)
+
+## Status
+
+Verified locally (code + real runs, not just documentation):
+
+- `cargo build --release`, `cargo test --workspace`, `r4l selftest` and `scripts/preflight.sh` pass.
+- Official APK signature checked; `libroblox.so` maps and applies 572,199 relocations with 0 ignored; 206 imports resolved by the shim, 400 by the host, 32 left as stubs.
+- The Roblox Home menu renders and becomes interactive through EGL/GLESv2 on Mesa/X11.
+- Direct launch of an experience (`R4L_START_GAME=1 R4L_PLACE_ID=1818`) reaches `onGameLoaded()` and exits cleanly.
+- Keyboard/mouse capture, text input, ALSA audio and fullscreen/resize are implemented (see `docs/journal.md` for the development log).
+
+Still incomplete:
+
+- 32 unimplemented NDK symbols: 23 `AMedia*` (MediaCodec/MediaFormat), 7 `AImage*`, 2 misc. Video/image decoding through Android media APIs is not available.
+- No automated gameplay/UI integration tests; only the hash unit tests and the loader selftest are automated.
+- No Flatpak packaging, no benchmark suite yet.
+- Large embedded flag payload (~27,929 flags, 1.7 MB) not yet reduced to the strict minimum.
+
+## How it works
+
+```
+                 ┌──────────────────────────── Linux x86_64 ───────────────────────────┐
+ APK Roblox ──▶  │  r4l (CLI)                                                           │
+ (user-provided) │   ├─ APK verification (SHA-256 + Roblox signature)                   │
+                 │   ├─ ELF64 loader (PT_LOAD, APS2 relocations, constructors)          │
+                 │   ├─ bionic/NDK shim (libc, libm, libdl, liblog, ALooper, AAsset…)  │
+                 │   ├─ x86_64 ELF loader + JNI bridge (JavaVM/JNIEnv simulated)       │
+                 │   ├─ EGL/GLESv2 bridge → Mesa/X11 window (input, fullscreen, resize)│
+                 │   ├─ OpenSL ES/AAudio → ALSA audio                                   │
+                 │   └─ Roblox engine (libroblox.so) run in-process                    │
+                 └──────────────────────────────────────────────────────────────────────┘
+```
+
+The Roblox engine is loaded as a shared object and driven through simulated Android `Activity`, JNI and NDK interfaces. The JVM is not imported: `JNI_OnLoad` receives a minimal `JavaVM*`/`JNIEnv*` implemented in Rust. No Roblox binary is modified and no anti-cheat or integrity mechanism is bypassed.
+
+## Requirements
+
+- Linux **x86_64**, kernel ≥ 5.11, CPU with SSE4.2 (AVX recommended), X11 display.
+- Mesa with EGL/GLESv2 (OpenGL ES) support; ALSA (`libasound2`).
+- Build tools: Rust/Cargo (edition 2021), `gcc`, `ar`.
+- Utilities: `apksigner` (Android build-tools), `unzip`, `sha256sum`, `bash`.
+- For the official login window: WebKitGTK 4.1 and GTK 3 development packages (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `pkg-config`).
+- Optional: `gamemoderun`, `mangohud`, `flatpak` for benchmarks/performance.
+
+Example on Debian/Ubuntu:
+
+```bash
+sudo apt-get install -y build-essential cargo apksigner unzip \
+  libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config libasound2 \
+  mesa-utils libegl1 libgles2
+```
+
+## Getting the official Roblox APKs
+
+**No APK is distributed in this repository.** You must supply the official Roblox Android x86_64 APKs yourself.
+
+Required files (tested version: Roblox **2.745.1142**, versionCode **20136**):
+
+| File | SHA-256 |
+|---|---|
+| `apk/base.apk` | `fff6fcb4b29a8d4ecf294e249ec4dd473a0dcabae01ceb4c063466145742498a` |
+| `apk/split_config.x86_64.apk` | `51b8f6da1c0844f8d73c7cd59fadadb2741e323f881da92d05d8c025a39da6fb` |
+
+Expected signing certificate (Roblox Corporation), SHA-256:
+
+`2bebd189e8d3106401347056c93d045b61e20e22d0c3cbed85474aeb00a3d12a`
+
+How to obtain them:
+
+- From a device where Roblox is installed from Google Play, pull the split APKs with `adb` (for example `adb shell pm path com.roblox.client`, then `adb pull` each path) and keep the `base.apk` and `x86_64` split named as above.
+- Or download the official bundle from a mirror such as APKMirror (`Roblox 2.745.1142`), then extract `base.apk` and `split_config.x86_64.apk` from the bundle `.apkm` (it is a ZIP archive; `scripts/prepare.sh` can also unpack it automatically).
+
+Place the two files in `./apk/`, or point `R4L_APK_DIR` to the folder containing them, or put them in `~/.local/share/roblox4linux/apk/`.
+
+`scripts/prepare.sh` verifies the Roblox signature of both files and refuses any APK signed by another certificate. Do not redistribute the APKs; respect the Roblox Terms of Use.
+
+## Build and run
+
+```bash
+cargo build --release
+./target/release/r4l selftest     # loader selftest
+./scripts/preflight.sh            # host + tool + APK signature checks
+./scripts/login.sh                # once: official roblox.com login window -> cookies
+./scripts/play.sh                 # opens the Roblox Home menu until you close the window
+./scripts/play.sh 1818            # join an experience (here place 1818) until you close the window
+./scripts/play.sh 1818 60         # join place 1818 for 60 s, then clean exit
+```
+
+`scripts/play.sh` runs `scripts/prepare.sh` automatically if `libroblox.so` or the assets are missing. Default work directory: `/tmp/r4l` (override with `R4L_ROOT`). The launcher clears `cache/` and `external/` before each run. By default there is no timeout: the runtime exits cleanly when you close the player window.
+
+### Logging in
+
+`scripts/login.sh` opens the official `roblox.com` login page in a WebKitGTK window. **The easiest way to sign in is to use Quick Sign-In** (the one-click login from a device where you are already signed in to Roblox) rather than typing your password in the embedded window. The session cookies are then exported to `R4L_COOKIE_FILE` (default `/tmp/r4l/cookies`); never commit or share this file.
+
+![Quick Sign-In button highlighted on the Roblox login page](images/quick-sign-in.png)
+
+On the Roblox login page, click the highlighted **Quick Sign-In** button and follow the instructions shown on your other signed-in device. You can also select the sample image above to view it at full size.
+
+Direct runtime invocation:
+
+```bash
+R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
+  ./target/release/r4l run /tmp/r4l/libroblox.so
+```
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `r4l verify <apk>...` | SHA-256, ABI, `.so` entries and signing block of an APK |
+| `r4l inspect <lib.so>` | ELF summary: `DT_NEEDED`, exports, imports, relocations |
+| `r4l load <lib.so>` | Map the library, apply relocations, resolve symbols (no execution) |
+| `r4l symbols <lib.so>` | List `host/shims/stub` resolution per symbol |
+| `r4l jni <lib.so>` | Run ELF constructors then `JNI_OnLoad` in a child process |
+| `r4l run <lib.so>` | Run the full GameActivity initialization and the runtime loop |
+| `r4l report [dir]` | Verify APKs and report loading/gap statistics |
+| `r4l selftest` | Build, load and call a small test `.so` |
+
+## Useful environment variables
+
+| Variable | Default | Role |
+|---|---|---|
+| `R4L_ROOT` | `/tmp/r4l` | Launcher work directory (`libroblox.so`, assets, cache, cookies); engine paths currently default to `/tmp/r4l` |
+| `R4L_APK_DIR` | `./apk` or `~/.local/share/roblox4linux/apk` | Where the official APKs live |
+| `R4L_COOKIE_FILE` | `/tmp/r4l/cookies` | Session cookies exported by `scripts/login.sh` |
+| `R4L_HOLD` | unset | Optional number of seconds before clean exit; when unset, the runtime runs until the player window is closed |
+| `R4L_START_GAME` / `R4L_PLACE_ID` | unset / `1818` | Join an experience directly |
+| `R4L_USER_ID` | `0` | Roblox user id passed to `StartGameParams` (set it to your account id if needed) |
+| `R4L_FULLSCREEN` | enabled | Set to `0` to start windowed (F11 toggles fullscreen) |
+| `R4L_DATA_DIR` / `R4L_OBB_DIR` | `/tmp/r4l/files` / `/tmp/r4l/obb` | Android data/obb directories exposed to the engine |
+| `R4L_ASSET_DIRS` | extracted assets | Override the asset search path |
+
+Other debug variables (`R4L_LOG_BASE`, `R4L_JNI_NOFORK`, `R4L_GFX_DEBUG`, `R4L_INPUT_DEBUG`, `R4L_TEXT_DEBUG`, `R4L_MEM_DEBUG`, `R4L_LEAVE_FIX`, …) are documented in the source.
+
+## Project layout
+
+```
+crates/r4l-core/      Rust core: APK/ELF parsing, loader, JNI bridge, stubs, host table
+  src/jni.rs          simulated JavaVM/JNIEnv, Android lifecycle, runtime pump
+  src/loader.rs       ELF mapping/relocations/symbol resolution
+  src/apk.rs          ZIP/APK parsing and integrity checks
+  shim/bionic_shim.c  bionic/NDK shim (ALooper, AAsset, ANativeWindow, libc…)
+  shim/egl_gles_shim.c EGL/GLESv2 → Mesa/X11 bridge, X11 input
+  shim/audio_shim.c   OpenSL ES/AAudio → ALSA
+crates/r4l-cli/       `r4l` command-line binary
+scripts/              prepare.sh, login.sh, play.sh, preflight.sh, benchmark scripts
+tools/r4l-login.c     WebKitGTK login window (official roblox.com page, cookie export)
+config/               embedded Roblox client flags
+docs/                 architecture decision record, roadmap, development journal, reports
+apk/                  place the official APKs here (ignored by git)
+```
+
+## Known limitations and caveats
+
+- **Media APIs are stubs**: `AMediaCodec*`/`AImage*` are not implemented; video playback through Android media codecs is not available.
+- **Cache fragility**: starting the engine with a stale `/tmp/r4l/cache` can cause a SIGFPE; `scripts/play.sh` wipes the cache on every launch. This is a workaround, not a root-cause fix.
+- **Working directory**: the Roblox engine may create empty `ContentProvider_<id>` directories in the current working directory (the launcher `cd`s into the repository). They are harmless and git-ignored.
+- **Login is external**: authentication uses the official roblox.com page in a WebKitGTK window, and the session cookies are written to `/tmp/r4l/cookies` (mode 600). Do not commit or share this file.
+- **Flags**: the full client flag payload is embedded in the binary; reducing it is still to be done.
+- **Testing**: automated coverage is limited to hash tests and the loader selftest; UI/rendering/input/rejoin scenarios are currently validated manually.
+- **Not implemented yet**: Flatpak packaging (M7), benchmark suite, media decoding, large-scale soak/stability validation.
+
+## Legal and disclaimer
+
+- This project is **not affiliated with or endorsed by Roblox Corporation**.
+- No APK or Roblox binary is distributed here; users must obtain the official APKs themselves. Do not redistribute them.
+- The runtime does not patch the Roblox binary, does not bypass anti-cheat/integrity checks and does not redistribute third-party binaries.
+- Roblox Terms of Use apply; use at your own risk. The project is independent of Sober/VinegarHQ (no Sober files, paths or services are required at runtime).
+- Source code is provided under the terms declared in `Cargo.toml` (MIT OR Apache-2.0).
