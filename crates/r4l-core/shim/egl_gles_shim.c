@@ -851,6 +851,18 @@ static unsigned long g_overlay_win = 0;
 static void *g_overlay_gc = NULL;
 static void *g_xft_lib = NULL;
 static int g_xft_tried = 0;
+static int g_overlay_has_rect = 0;
+static float g_overlay_x = 0, g_overlay_y = 0, g_overlay_w = 0, g_overlay_h = 0;
+static float g_overlay_font_size = 16.0f;
+static unsigned int g_overlay_color = 0xffffffffu;
+
+/* Position et style du champ texte actif, fournis par NativeTextBoxInfo. */
+void r4l_text_overlay_set_rect(float x, float y, float w, float h, float font_size, unsigned int color) {
+    g_overlay_x = x; g_overlay_y = y; g_overlay_w = w; g_overlay_h = h;
+    g_overlay_font_size = font_size > 4.0f ? font_size : 16.0f;
+    g_overlay_color = color ? color : 0xffffffffu;
+    g_overlay_has_rect = (w >= 8.0f && h >= 8.0f);
+}
 
 void r4l_text_overlay_update(const char *text) {
     if (!g_x_dpy || !g_xwin || !g_x11_lib) return;
@@ -894,12 +906,19 @@ void r4l_text_overlay_update(const char *text) {
         return;
     r4l_gfx_get_size(NULL, NULL);
     int w = r4l_host_win_w, h = r4l_host_win_h;
-    int ow = w - 40; if (ow < 240) ow = 240;
-    if (ow > w) ow = w;
-    int oh = 38;
-    int ox = 20;
-    int oy = h - 58;
-    if (oy < 0) oy = 0;
+    int ox, oy, ow, oh;
+    int inline_rect = 0;
+    if (g_overlay_has_rect && g_overlay_x >= 0.0f && g_overlay_y >= 0.0f &&
+        g_overlay_x + g_overlay_w <= (float)w + 2.0f && g_overlay_y + g_overlay_h <= (float)h + 2.0f) {
+        ox = (int)g_overlay_x; oy = (int)g_overlay_y;
+        ow = (int)g_overlay_w; oh = (int)g_overlay_h;
+        inline_rect = 1;
+    } else {
+        ow = w - 40; if (ow < 240) ow = 240;
+        if (ow > w) ow = w;
+        oh = 38; ox = 20; oy = h - 58;
+        if (oy < 0) oy = 0;
+    }
     if (!g_overlay_win) {
         g_overlay_win = o_create(g_x_dpy, g_xwin, ox, oy, (unsigned)ow, (unsigned)oh, 0, 0, 0);
         if (!g_overlay_win) return;
@@ -908,11 +927,13 @@ void r4l_text_overlay_update(const char *text) {
     if (!g_overlay_gc) g_overlay_gc = o_gc(g_x_dpy, g_overlay_win, 0, NULL);
     o_clear(g_x_dpy, g_overlay_win);
     if (g_overlay_gc) {
-        o_fg(g_x_dpy, g_overlay_gc, 0x000000);
+        o_fg(g_x_dpy, g_overlay_gc, inline_rect ? 0x131419 : 0x000000);
         o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, (unsigned)oh);
-        o_fg(g_x_dpy, g_overlay_gc, 0xffffff);
-        o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, 1);
-        o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, oh - 1, (unsigned)ow, 1);
+        if (!inline_rect) {
+            o_fg(g_x_dpy, g_overlay_gc, 0xffffff);
+            o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, 0, (unsigned)ow, 1);
+            o_fill(g_x_dpy, g_overlay_win, g_overlay_gc, 0, oh - 1, (unsigned)ow, 1);
+        }
     }
     /* Texte via Xft si disponible (UTF-8), charge a la demande. */
     if (!g_xft_tried) {
@@ -933,24 +954,39 @@ void r4l_text_overlay_update(const char *text) {
             int scr = o_screen(g_x_dpy);
             void *vis = o_visual(g_x_dpy, scr);
             unsigned long cmap = o_cmap(g_x_dpy, scr);
-            void *font = o_font(g_x_dpy, scr, "DejaVu Sans-10");
+            char fname[96];
+            int px = (int)(g_overlay_font_size + 0.5f);
+            if (px < 9) px = 9;
+            if (px > 72) px = 72;
+            snprintf(fname, sizeof(fname), "DejaVu Sans:pixelsize=%d", px);
+            void *font = o_font(g_x_dpy, scr, fname);
             if (!font) font = o_font(g_x_dpy, scr, "sans-10");
             void *xdraw = o_draw(g_x_dpy, g_overlay_win, vis, cmap);
             if (font && xdraw) {
-                unsigned short white[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
+                unsigned int col = g_overlay_color;
+                unsigned short comp[4] = {
+                    (unsigned short)(((col >> 16) & 0xff) * 257),
+                    (unsigned short)(((col >> 8) & 0xff) * 257),
+                    (unsigned short)((col & 0xff) * 257),
+                    (unsigned short)(((col >> 24) & 0xff) * 257)
+                };
+                if (((col >> 24) & 0xff) == 0) comp[3] = 0xffff;
                 unsigned char xcolor[64];
                 memset(xcolor, 0, sizeof(xcolor));
                 typedef int (*XftColorAllocValue_t)(void *, void *, unsigned long, const void *, void *);
                 typedef void (*XftColorFree_t)(void *, void *, unsigned long, void *);
                 XftColorAllocValue_t o_alloc = (XftColorAllocValue_t)dlsym(g_xft_lib, "XftColorAllocValue");
                 XftColorFree_t o_free = (XftColorFree_t)dlsym(g_xft_lib, "XftColorFree");
-                if (o_alloc && o_alloc(g_x_dpy, vis, cmap, white, xcolor)) {
+                if (o_alloc && o_alloc(g_x_dpy, vis, cmap, comp, xcolor)) {
                     int len = (int)strlen(text);
-                    if (len > 180) {
-                        text += len - 180;
-                        len = 180;
+                    int maxlen = inline_rect ? 180 : 180;
+                    if (len > maxlen) {
+                        text += len - maxlen;
+                        len = maxlen;
                     }
-                    o_str(xdraw, xcolor, font, 12, 25, (const unsigned char *)text, len);
+                    int tx = inline_rect ? 3 : 12;
+                    int ty = inline_rect ? (oh / 2 + px / 3) : 25;
+                    o_str(xdraw, xcolor, font, tx, ty, (const unsigned char *)text, len);
                     if (o_free) o_free(g_x_dpy, vis, cmap, xcolor);
                 }
                 if (o_destroy) o_destroy(xdraw);

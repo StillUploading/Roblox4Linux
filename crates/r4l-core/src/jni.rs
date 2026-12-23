@@ -80,6 +80,15 @@ fn textbox() -> &'static Mutex<(u64, String)> {
 }
 
 #[derive(Clone, Copy)]
+struct TextBoxInfo {
+    x: f32, y: f32, w: f32, h: f32, font_size: f32, text_color: u32,
+}
+static TEXTBOX_INFO: OnceLock<Mutex<Option<TextBoxInfo>>> = OnceLock::new();
+fn textbox_info() -> &'static Mutex<Option<TextBoxInfo>> {
+    TEXTBOX_INFO.get_or_init(|| Mutex::new(None))
+}
+
+#[derive(Clone, Copy)]
 struct AudioSink {
     sample_rate: u32,
     channels: u32,
@@ -420,6 +429,9 @@ fn dispatch_call(mid: usize, target: usize, raw_args: &[usize], mode: CallMode, 
             *tb = (id, initial.clone());
             log(&format!("showKeyboard(id={id:#x}, texte initial {} octets, manuel={})", end, args.get(1).copied().unwrap_or(0)));
             drop(tb);
+            if let Some(ti) = *textbox_info().lock().unwrap() {
+                unsafe { r4l_text_overlay_set_rect(ti.x, ti.y, ti.w, ti.h, ti.font_size, ti.text_color) };
+            }
             text_overlay_set(&initial);
             return 0;
         }
@@ -745,13 +757,69 @@ unsafe extern "C" fn jni_new_object(
 }
 
 unsafe extern "C" fn jni_new_object_v(
-    e: *mut c_void, clazz: *mut c_void, mid: *mut c_void, _args: *mut c_void,
+    e: *mut c_void, clazz: *mut c_void, mid: *mut c_void, args: *mut c_void,
 ) -> *mut c_void {
+    let info = methods().lock().unwrap().get(&(mid as usize)).cloned();
+    if let Some(m) = info.as_ref() {
+        if m.class.ends_with("NativeTextBoxInfo") && !args.is_null() {
+            #[repr(C)]
+            struct VaTag { gp: u32, fp: u32, ov: *mut u8, reg: *mut u8 }
+            let v = &mut *(args as *mut VaTag);
+            let mut gp = v.gp; let mut fp = v.fp; let mut ov = v.ov; let reg = v.reg;
+            let next_gp = |gp: &mut u32, ov: &mut *mut u8| -> u64 {
+                if *gp <= 40 {
+                    let x = *(reg.add(*gp as usize) as *const u64); *gp += 8; x
+                } else {
+                    let p = (*ov as *mut u64).read_unaligned(); *ov = ov.add(8); p
+                }
+            };
+            let next_fp = |fp: &mut u32, ov: &mut *mut u8| -> f64 {
+                if *fp <= 160 {
+                    let x = *(reg.add(*fp as usize) as *const f64); *fp += 16; x
+                } else {
+                    let p = (*ov as *mut f64).read_unaligned(); *ov = ov.add(8); p
+                }
+            };
+            let x = next_fp(&mut fp, &mut ov) as f32;
+            let y = next_fp(&mut fp, &mut ov) as f32;
+            let w = next_fp(&mut fp, &mut ov) as f32;
+            let h = next_fp(&mut fp, &mut ov) as f32;
+            let font_size = next_fp(&mut fp, &mut ov) as f32;
+            let multiline = next_gp(&mut gp, &mut ov) != 0;
+            let xalign = next_gp(&mut gp, &mut ov) as i32;
+            let yalign = next_gp(&mut gp, &mut ov) as i32;
+            let text_color = next_gp(&mut gp, &mut ov) as u32;
+            let _font = next_gp(&mut gp, &mut ov) as i32;
+            let _ti = next_gp(&mut gp, &mut ov) as i32;
+            let _rk = next_gp(&mut gp, &mut ov) as i32;
+            let ti = TextBoxInfo { x, y, w, h, font_size, text_color };
+            if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
+                log(&format!("NativeTextBoxInfo(x={x:.1}, y={y:.1}, w={w:.1}, h={h:.1}, font={font_size:.1}, color={text_color:#x}, xAlign={xalign}, yAlign={yalign}, ml={multiline})"));
+            }
+            *textbox_info().lock().unwrap() = Some(ti);
+        }
+    }
     jni_new_object(e, clazz, mid, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 unsafe extern "C" fn jni_new_object_a(
-    e: *mut c_void, clazz: *mut c_void, mid: *mut c_void, _args: *mut c_void,
+    e: *mut c_void, clazz: *mut c_void, mid: *mut c_void, args: *mut c_void,
 ) -> *mut c_void {
+    let info = methods().lock().unwrap().get(&(mid as usize)).cloned();
+    if let Some(m) = info.as_ref() {
+        if m.class.ends_with("NativeTextBoxInfo") && !args.is_null() {
+            let p = args as *const u64;
+            let f = |i: usize| f32::from_bits(*(p.add(i) as *const u32));
+            let iv = |i: usize| *(p.add(i) as *const i32);
+            let bv = |i: usize| (*(p.add(i) as *const u8)) != 0;
+            let ti = TextBoxInfo {
+                x: f(0), y: f(1), w: f(2), h: f(3), font_size: f(4),
+                text_color: iv(9) as u32,
+            };
+            log(&format!("NativeTextBoxInfo(x={:.1}, y={:.1}, w={:.1}, h={:.1}, font={:.1}, color={:#x}, xAlign={}, yAlign={}, ml={}, editable={})",
+                ti.x, ti.y, ti.w, ti.h, ti.font_size, ti.text_color, iv(6), iv(7), bv(5), bv(14)));
+            *textbox_info().lock().unwrap() = Some(ti);
+        }
+    }
     jni_new_object(e, clazz, mid, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 
@@ -2535,6 +2603,7 @@ extern "C" {
     fn r4l_clipboard_get_text(out: *mut c_char, cap: i32) -> i32;
     fn r4l_text_overlay_update(text: *const c_char);
     fn r4l_text_overlay_hide();
+    fn r4l_text_overlay_set_rect(x: f32, y: f32, w: f32, h: f32, font_size: f32, color: u32);
 }
 
 /// Affiche le contenu du champ texte actif dans un petit bandeau X11

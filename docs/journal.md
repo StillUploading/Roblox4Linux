@@ -507,3 +507,9 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
 - **Problème** : le texte tapé/collé dans les champs Roblox (login, recherche, chat) était bien transmis au moteur mais invisible à l'écran : sur Android, le client s'appuie sur l'EditText Java superposé à la surface GL, absent du runtime.
 - **Correctif** : le shim X11 (`crates/r4l-core/shim/egl_gles_shim.c`) crée un petit bandeau overlay noir en bas de la fenêtre (`r4l_text_overlay_update` / `r4l_text_overlay_hide`) et y dessine le texte du champ actif (Xft UTF-8 si disponible). `crates/r4l-core/src/jni.rs` met à jour l'overlay à chaque `showKeyboard` / `syncTextboxTextAndCursorPosition2` et le masque à la validation, Échap ou `hideKeyboard`.
 - **Validation** : sous Xvfb, saisie de `abcXYZ123` dans le champ Username de l'écran de connexion : le bandeau affiche le texte complet.
+
+### 11.23 Overlay de texte aligné sur le champ (NativeTextBoxInfo)
+
+- **Amélioration** : le bandeau générique en bas de fenêtre est remplacé par un overlay positionné exactement sur le champ actif (x, y, width, height, taille de police et couleur lus depuis `NativeTextBoxInfo`, construit par le moteur via `NewObjectV`).
+- **Détail** : `crates/r4l-core/src/jni.rs` décode les arguments `va_list` du constructeur `NativeTextBoxInfo` ; `crates/r4l-core/shim/egl_gles_shim.c` expose `r4l_text_overlay_set_rect` et dessine le texte (Xft UTF-8) dans le rectangle du champ, sans bandeau en bas.
+- **Validation** : sous Xvfb, saisie dans le champ Username de l'écran de connexion : le texte apparaît à l'intérieur du champ (`justtryingt_smabcXYZ123`).
