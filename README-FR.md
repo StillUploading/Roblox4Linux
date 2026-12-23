@@ -114,6 +114,10 @@ La connexion se fait **directement dans l'interface Roblox** au premier lancemen
 
 La session est conservée automatiquement : `r4l` exporte périodiquement les cookies rafraîchis par le moteur (dont `.ROBLOSECURITY`) vers `R4L_COOKIE_FILE` (défaut `~/.local/share/roblox4linux/cookies`, hors de `/tmp` pour survivre aux redémarrages) et les réinjecte au lancement suivant. Ne commitez et ne partagez jamais ce fichier.
 
+![Bouton Quick Sign-In entouré sur la page de connexion Roblox](images/quick-sign-in.png)
+
+Sur la page de connexion Roblox, cliquez sur le bouton **Quick Sign-In** entouré et suivez les instructions affichées sur votre autre appareil déjà connecté. Vous pouvez aussi cliquer sur l'image ci-dessus pour l'ouvrir en grand.
+
 Lancement direct du runtime :
 
 ```bash

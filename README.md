@@ -114,6 +114,10 @@ Sign in **directly in the Roblox interface** on the first `scripts/play.sh` laun
 
 The session is persisted automatically: `r4l` periodically exports engine-refreshed cookies (including `.ROBLOSECURITY`) to `R4L_COOKIE_FILE` (default `~/.local/share/roblox4linux/cookies`, outside `/tmp` so they survive reboots) and injects them again on the next launch. Never commit or share this file.
 
+![Quick Sign-In button highlighted on the Roblox login page](images/quick-sign-in.png)
+
+On the Roblox login page, click the highlighted **Quick Sign-In** button and follow the instructions shown on your other signed-in device. You can also select the sample image above to view it at full size.
+
 Direct runtime invocation:
 
 ```bash
