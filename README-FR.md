@@ -175,4 +175,4 @@ apk/                  placer ici les APK officiels (ignoré par git)
 - Aucun APK ni binaire Roblox n'est distribué ici ; l'utilisateur doit obtenir lui-même les APK officiels. Ne les redistribuez pas.
 - Le runtime ne modifie pas le binaire Roblox, ne contourne pas l'anti-triche ni les contrôles d'intégrité et ne redistribue aucun binaire tiers.
 - Les conditions d'utilisation de Roblox s'appliquent ; utilisation à vos risques. Le projet est indépendant de Sober/VinegarHQ (aucun fichier, chemin ou service Sober n'est requis à l'exécution).
-- Le code source est fourni selon les termes déclarés dans `Cargo.toml` (MIT OR Apache-2.0).
+- Le code source est distribué sous **Apache License 2.0** — voir [LICENSE](LICENSE). Cette licence couvre uniquement le code original du projet, pas les binaires, assets, APK ou marques de Roblox.
