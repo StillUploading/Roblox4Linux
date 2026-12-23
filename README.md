@@ -25,6 +25,18 @@ Still incomplete:
 - No Flatpak packaging, no benchmark suite yet.
 - Large embedded flag payload (~27,929 flags, 1.7 MB) not yet reduced to the strict minimum.
 
+## To fix
+
+Known bugs and missing pieces, roughly in order of user impact:
+
+- [ ] **Settings are not saved**: graphics settings and mouse sensitivity reset on every launch instead of persisting between sessions.
+- [ ] **Cache fragility**: a stale `/tmp/r4l/cache` can trigger a SIGFPE; `scripts/play.sh` works around it by wiping the cache on each start.
+- [ ] **Media APIs are stubs**: `AMediaCodec*` / `AImage*` decoding is not implemented (no Android media playback).
+- [ ] **Oversized embedded flags**: the full client flag payload (~1.7 MB) is embedded and should be reduced.
+- [ ] **Stray directories**: the engine creates empty `ContentProvider_<id>` folders in the working directory.
+- [ ] **Limited automated tests**: no automated UI/gameplay/rejoin tests yet.
+- [ ] **Packaging and benchmarks**: Flatpak packaging and the benchmark suite are not done.
+
 ## How it works
 
 ```

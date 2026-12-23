@@ -25,6 +25,18 @@ Encore incomplet :
 - Pas de packaging Flatpak ni de suite de benchmarks.
 - Gros payload de flags embarqué (~27 929 flags, 1,7 Mo) pas encore réduit au strict minimum.
 
+## À corriger
+
+Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur :
+
+- [ ] **Paramètres non sauvegardés** : les paramètres graphiques et la sensibilité de la souris sont réinitialisés à chaque lancement au lieu d'être conservés entre les sessions.
+- [ ] **Fragilité du cache** : un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` contourne le problème en vidant le cache à chaque démarrage.
+- [ ] **API média en stub** : le décodage `AMediaCodec*` / `AImage*` n'est pas implémenté (pas de lecture média Android).
+- [ ] **Flags embarqués trop volumineux** : le payload complet des flags du client (~1,7 Mo) est embarqué et devrait être réduit.
+- [ ] **Dossiers résiduels** : le moteur crée des dossiers vides `ContentProvider_<id>` dans le répertoire de travail.
+- [ ] **Tests automatisés limités** : pas encore de tests automatisés UI/jeu/rejoin.
+- [ ] **Packaging et benchmarks** : le packaging Flatpak et la suite de benchmarks ne sont pas faits.
+
 ## Fonctionnement
 
 ```
