@@ -465,3 +465,12 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
   - fenêtre X11 abonnée à `FocusChange` : sur `FocusOut`, toutes les touches encore marquées enfoncées sont relâchées vers le moteur ;
   - filet de sécurité dans `r4l_input_poll` : toutes les ~240 ms, `XQueryKeymap` compare l'état physique réel du clavier et émet un KeyRelease pour toute touche que le shim croit enfoncée alors qu'elle est relâchée.
 - **Validation sous Xvfb** (`DISPLAY=:99`, `R4L_INPUT_DEBUG=1`, `play.sh --menu`) : appui simple Z → `type=1 i=(1,44,54,0)` puis `(0,44,54,0)` ; appui maintenu + perte de focus (`XSetInputFocus` racine) → KeyRelease `(0,44,54,0)` immédiat, aucun Press parasite résiduel. `cargo build --release` OK, `cargo test --workspace` OK, `r4l selftest` OK.
+
+### 11.17 Persistance de la session Roblox entre deux lancements
+
+- **Symptôme** : fermer le jeu puis relancer `r4l` obligeait à se reconnecter.
+- **Causes** : `r4l` ne transmettait le fichier de cookies au moteur qu'au démarrage (`nativeSetMultipleCookies`) et ne le réécrivait jamais ; or le moteur fait tourner/rafraîchit `.ROBLOSECURITY` pendant la session. De plus le fichier par défaut était dans `/tmp/r4l/cookies` (volatile) et `scripts/play.sh` vide `cache/` à chaque lancement.
+- **Correctif** :
+  - `crates/r4l-core/src/jni.rs` : le jar de cookies est exporté depuis le moteur via `nativeGetCookiesInNetscapeFormat(https://www.roblox.com)`, converti en `nom=valeur; ...`, puis écrit atomiquement (mode 600) vers `R4L_COOKIE_FILE` toutes les 30 s et à la fermeture propre de la fenêtre. Les logs JNI n'impriment plus le contenu des cookies exportés.
+  - Chemin par défaut déplacé vers `$XDG_DATA_HOME/roblox4linux/cookies` (repli `~/.local/share/roblox4linux/cookies`), avec lecture de l'ancien `/tmp/r4l/cookies` en secours ; `scripts/login.sh` et `tools/r4l-login.c` utilisent le même chemin (et le stockage WebKit persistant est placé à côté).
+  - La réimportation au lancement accepte le format `nom=valeur; ...` de `login.sh` comme le format Netscape du moteur. Validé par deux lancements successifs (hors Xvfb, `R4L_HOLD=5`) : cookie factice chargé, exporté, rechargé et réexporté à l'identique (`.ROBLOSECURITY=test123; foo=bar`).

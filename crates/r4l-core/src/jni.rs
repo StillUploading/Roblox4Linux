@@ -68,6 +68,10 @@ static DELETE_LOCAL_COUNT: AtomicUsize = AtomicUsize::new(0);
 static DELETE_GLOBAL_COUNT: AtomicUsize = AtomicUsize::new(0);
 static POP_FRAME_COUNT: AtomicUsize = AtomicUsize::new(0);
 static NEW_GLOBAL_COUNT: AtomicUsize = AtomicUsize::new(0);
+// Evite d'ecrire les cookies (jetons de session) dans les logs quand le pont
+// JNI cree une chaine a partir de la sortie de nativeGetCookiesInNetscapeFormat.
+static COOKIE_LOG_SENSITIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static AUDIO: OnceLock<Mutex<Option<AudioSink>>> = OnceLock::new();
 // Etat du champ texte actif (id natif du TextBox + contenu simule).
 static TEXTBOX: OnceLock<Mutex<(u64, String)>> = OnceLock::new();
@@ -1044,7 +1048,9 @@ unsafe extern "C" fn jni_fatal_error(_e: *mut c_void, msg: *const c_char) -> ! {
 unsafe extern "C" fn jni_new_string_utf(_e: *mut c_void, s: *const c_char) -> *mut c_void {
     let text = cstr(s).to_string();
     let h = new_string_handle(&text);
-    log(&format!("NewStringUTF(\"{text}\") -> {h:#x}"));
+    if !COOKIE_LOG_SENSITIVE.load(Ordering::Relaxed) {
+        log(&format!("NewStringUTF(\"{text}\") -> {h:#x}"));
+    }
     h as *mut c_void
 }
 unsafe extern "C" fn jni_get_string_utf_chars(
@@ -1429,6 +1435,172 @@ pub struct ActivityOutcome {
     pub completed: bool,
 }
 
+/* --------------------------- Cookies persistants --------------------------- */
+
+/// Emplacement par defaut du fichier de cookies. Hors de /tmp pour survivre
+/// aux redemarrages ; R4L_COOKIE_FILE reste prioritaire.
+fn default_cookie_path() -> String {
+    if let Ok(p) = std::env::var("R4L_COOKIE_FILE") {
+        if !p.is_empty() {
+            return p;
+        }
+    }
+    if let Ok(x) = std::env::var("XDG_DATA_HOME") {
+        if !x.is_empty() {
+            return format!("{x}/roblox4linux/cookies");
+        }
+    }
+    if let Ok(h) = std::env::var("HOME") {
+        if !h.is_empty() {
+            return format!("{h}/.local/share/roblox4linux/cookies");
+        }
+    }
+    "/tmp/r4l/cookies".to_string()
+}
+
+fn cookie_domains() -> Vec<String> {
+    match std::env::var("R4L_COOKIE_DOMAINS") {
+        Ok(v) if !v.is_empty() => v.split(',').map(|x| x.trim().to_string()).collect(),
+        _ => vec!["https://www.roblox.com".to_string()],
+    }
+}
+
+/// Convertit la sortie de nativeGetCookiesInNetscapeFormat (lignes separees par
+/// `;`, champs par tabulation) au format `nom=valeur; nom2=valeur2` attendu
+/// par nativeSetMultipleCookies (le domaine est passe separement). Les
+/// attributs Domain/Path ne doivent pas etre inclus : le parseur du moteur
+/// les prendrait pour des cookies nommes "Domain"/"Path".
+fn netscape_to_cookie_header(raw: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for entry in raw.split(';') {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let f: Vec<&str> = entry.split('\t').collect();
+        if f.len() != 6 && f.len() != 7 {
+            continue;
+        }
+        let name = f[5].trim();
+        if name.is_empty() {
+            continue;
+        }
+        let value = if f.len() == 7 { f[6].trim() } else { "" };
+        out.push(format!("{name}={value}"));
+    }
+    out.join("; ")
+}
+
+fn load_cookie_file(path: &str) -> Option<String> {
+    let explicit = std::env::var("R4L_COOKIE_FILE").map(|v| !v.is_empty()).unwrap_or(false);
+    let mut candidates: Vec<String> = vec![path.to_string()];
+    if !explicit && path != "/tmp/r4l/cookies" {
+        // Ancien emplacement : migration transparente.
+        candidates.push("/tmp/r4l/cookies".to_string());
+    }
+    for p in candidates {
+        let Ok(s) = std::fs::read_to_string(&p) else { continue };
+        let s = s.trim();
+        if s.is_empty() {
+            continue;
+        }
+        let header = if s.contains('\t') {
+            netscape_to_cookie_header(s)
+        } else {
+            s.to_string()
+        };
+        if !header.is_empty() {
+            log(&format!("cookies charges depuis {p} ({} octets)", header.len()));
+            return Some(header);
+        }
+    }
+    None
+}
+
+fn write_cookie_file(path: &str, data: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    if let Some(parent) = Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let tmp = format!("{path}.tmp.{}", std::process::id());
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    f.write_all(data.as_bytes())?;
+    f.write_all(b"\n")?;
+    let _ = f.sync_all();
+    drop(f);
+    std::fs::rename(&tmp, path)?;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    Ok(())
+}
+
+/// Demande au moteur son cookie jar courant au format Netscape.
+fn engine_cookies_netscape(lib: &crate::loader::LoadedLib, env: *mut c_void, domain: &str) -> Option<String> {
+    let addr = lib.export_addr("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCookiesInNetscapeFormat")?;
+    let cls = make_class("com/roblox/engine/jni/NativeSettingsInterface");
+    let d = new_pinned_string(domain);
+    let f: extern "C" fn(*mut c_void, usize, usize) -> usize = unsafe { std::mem::transmute(addr) };
+    COOKIE_LOG_SENSITIVE.store(true, Ordering::SeqCst);
+    let h = f(env, cls, d);
+    COOKIE_LOG_SENSITIVE.store(false, Ordering::SeqCst);
+    if h == 0 {
+        return None;
+    }
+    let text = {
+        let g = strings().lock().unwrap();
+        g.get(&h).map(|v| {
+            let end = v.iter().position(|&b| b == 0).unwrap_or(v.len());
+            String::from_utf8_lossy(&v[..end]).into_owned()
+        })
+    };
+    release_handle(h);
+    text
+}
+
+/// Exporte les cookies (mis a jour par le moteur, .ROBLOSECURITY rafraichi
+/// compris) vers le fichier de session pour le prochain lancement.
+fn persist_engine_cookies(lib: &crate::loader::LoadedLib, env: *mut c_void, domains: &[String], path: &str) -> bool {
+    let mut parts: Vec<String> = Vec::new();
+    for domain in domains {
+        if let Some(raw) = engine_cookies_netscape(lib, env, domain) {
+            let header = if raw.contains('\t') {
+                netscape_to_cookie_header(&raw)
+            } else {
+                raw.trim().to_string()
+            };
+            if !header.is_empty() {
+                parts.push(header);
+            }
+        }
+    }
+    if parts.is_empty() {
+        return false;
+    }
+    let data = parts.join("; ");
+    if let Ok(old) = std::fs::read_to_string(path) {
+        if old.trim() == data {
+            return true;
+        }
+    }
+    match write_cookie_file(path, &data) {
+        Ok(()) => {
+            log(&format!("cookies de session exportes vers {path} ({} octets)", data.len()));
+            true
+        }
+        Err(e) => {
+            log(&format!("echec export des cookies vers {path}: {e}"));
+            false
+        }
+    }
+}
+
 fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usize, vm: *mut c_void) -> i64 {
     // Expose les exports natifs de NativeGLInterface/NativeInputInterface sous
     // leur nom court (comme le fait RegisterNatives) pour pouvoir les rappeler
@@ -1564,13 +1736,10 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         // Optionnel et independant : fichier fourni par l'utilisateur via
         // R4L_COOKIE_FILE (ou /tmp/r4l/cookies). Sans cookies, demarrage non
         // authentifie (le flux de login natif reste a brancher).
-        let cookie_path = std::env::var("R4L_COOKIE_FILE").unwrap_or_else(|_| "/tmp/r4l/cookies".to_string());
+        let cookie_path = default_cookie_path();
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetMultipleCookies") {
-            if let Ok(cookies) = std::fs::read_to_string(&cookie_path) {
-                let domains: Vec<String> = match std::env::var("R4L_COOKIE_DOMAINS") {
-                    Ok(v) if !v.is_empty() => v.split(',').map(|x| x.to_string()).collect(),
-                    _ => vec!["https://www.roblox.com".to_string()],
-                };
+            if let Some(cookies) = load_cookie_file(&cookie_path) {
+                let domains = cookie_domains();
                 for domain in domains.iter() {
                     let d = new_pinned_string(domain);
                     let c = new_pinned_string(&cookies);
@@ -1876,8 +2045,16 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                     .unwrap_or_default();
                 let mut last_dump = std::time::Instant::now() - std::time::Duration::from_secs(5);
                 let mut last_poke = std::time::Instant::now() - std::time::Duration::from_secs(5);
+                let mut last_cookie_save = std::time::Instant::now();
                 let mut sg_done = false;
                 loop {
+                    // Export periodique du cookie jar : le moteur fait tourner
+                    // .ROBLOSECURITY pendant la session ; sans sauvegarde, le
+                    // fichier de login devient obsolete au lancement suivant.
+                    if last_cookie_save.elapsed().as_secs() >= 30 {
+                        last_cookie_save = std::time::Instant::now();
+                        let _ = persist_engine_cookies(lib, env, &cookie_domains(), &default_cookie_path());
+                    }
                     // Reprise apres Leave : rejoue le cycle de vie
                     // Activity.recreate() (retour a MainGameActivity).
                     {
@@ -2193,6 +2370,8 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                     }
                 }
                 log("pompe nativeCallMessagesFromMainThread terminee");
+                // Dernier export des cookies avant sortie propre.
+                let _ = persist_engine_cookies(lib, env, &cookie_domains(), &default_cookie_path());
                 // Sortie immediate : le demontage C++ de libroblox avec des threads
                 // HTTP/rendu encore actifs provoque un SIGSEGV pendant l'arret.
                 // On termine le processus proprement apres avoir vide les logs.

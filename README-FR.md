@@ -29,6 +29,7 @@ Encore incomplet :
 
 Bugs connus et éléments manquants, par ordre approximatif d'impact utilisateur :
 
+- [x] ~~**Session perdue à la fermeture** : il fallait se reconnecter à chaque lancement car les cookies rafraîchis par le moteur n'étaient jamais réécrits.~~ Corrigé : export périodique et à la fermeture vers `~/.local/share/roblox4linux/cookies` (voir journal §11.17).
 - [ ] **Paramètres non sauvegardés** : les paramètres graphiques et la sensibilité de la souris sont réinitialisés à chaque lancement au lieu d'être conservés entre les sessions.
 - [ ] **Fragilité du cache** : un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` contourne le problème en vidant le cache à chaque démarrage.
 - [ ] **API média en stub** : le décodage `AMediaCodec*` / `AImage*` n'est pas implémenté (pas de lecture média Android).
@@ -111,7 +112,7 @@ cargo build --release
 
 ### Connexion
 
-`scripts/login.sh` ouvre la page de connexion officielle `roblox.com` dans une fenêtre WebKitGTK. **Le plus simple pour se connecter est d'utiliser Quick Sign-In** (connexion en un clic depuis un appareil où vous êtes déjà connecté à Roblox) plutôt que de saisir votre mot de passe dans la fenêtre intégrée. Les cookies de session sont ensuite exportés vers `R4L_COOKIE_FILE` (défaut `/tmp/r4l/cookies`) ; ne commitez et ne partagez jamais ce fichier.
+`scripts/login.sh` ouvre la page de connexion officielle `roblox.com` dans une fenêtre WebKitGTK. **Le plus simple pour se connecter est d'utiliser Quick Sign-In** (connexion en un clic depuis un appareil où vous êtes déjà connecté à Roblox) plutôt que de saisir votre mot de passe dans la fenêtre intégrée. Les cookies de session sont ensuite exportés vers `R4L_COOKIE_FILE` (défaut `~/.local/share/roblox4linux/cookies`, hors de `/tmp` pour survivre aux redémarrages). Pendant la partie, `r4l` réexporte régulièrement les cookies rafraîchis par le moteur (dont `.ROBLOSECURITY`) vers ce même fichier, puis à la fermeture propre : la session est conservée au lancement suivant sans nouvelle connexion. Ne commitez et ne partagez jamais ce fichier.
 
 ![Bouton Quick Sign-In entouré sur la page de connexion Roblox](images/quick-sign-in.png)
 
@@ -143,7 +144,7 @@ R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
 |---|---|---|
 | `R4L_ROOT` | `/tmp/r4l` | Dossier de travail du lanceur (`libroblox.so`, assets, cache, cookies) ; les chemins du moteur restent par défaut dans `/tmp/r4l` |
 | `R4L_APK_DIR` | `./apk` ou `~/.local/share/roblox4linux/apk` | Où se trouvent les APK officiels |
-| `R4L_COOKIE_FILE` | `/tmp/r4l/cookies` | Cookies de session exportés par `scripts/login.sh` |
+| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Cookies de session exportés par `scripts/login.sh` puis mis à jour par `r4l` |
 | `R4L_HOLD` | non défini | Nombre de secondes optionnel avant sortie propre ; non défini, le runtime tourne jusqu'à fermeture de la fenêtre |
 | `R4L_START_GAME` / `R4L_PLACE_ID` | non défini / `1818` | Rejoindre une expérience directement |
 | `R4L_USER_ID` | `0` | Id utilisateur Roblox transmis à `StartGameParams` (à définir avec l'id de votre compte si nécessaire) |
@@ -176,7 +177,7 @@ apk/                  placer ici les APK officiels (ignoré par git)
 - **API média en stub** : `AMediaCodec*`/`AImage*` ne sont pas implémentés ; la lecture vidéo via les codecs média Android n'est pas disponible.
 - **Fragilité du cache** : démarrer le moteur avec un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` vide le cache à chaque lancement. C'est un contournement, pas une correction de fond.
 - **Répertoire courant** : le moteur Roblox peut créer des dossiers vides `ContentProvider_<id>` dans le répertoire courant (le lanceur fait `cd` dans le dépôt). Ils sont sans effet et ignorés par git.
-- **Connexion externe** : l'authentification passe par la page officielle roblox.com dans une fenêtre WebKitGTK, et les cookies de session sont écrits dans `/tmp/r4l/cookies` (mode 600). Ne pas commiter ni partager ce fichier.
+- **Connexion externe** : l'authentification passe par la page officielle roblox.com dans une fenêtre WebKitGTK, et les cookies de session sont écrits dans `~/.local/share/roblox4linux/cookies` (mode 600 ; l'ancien chemin `/tmp/r4l/cookies` reste lu en secours). Ne pas commiter ni partager ce fichier.
 - **Flags** : le payload complet des flags du client est embarqué dans le binaire ; sa réduction reste à faire.
 - **Tests** : la couverture automatisée se limite aux tests de hash et au selftest du chargeur ; les scénarios UI/rendu/entrée/rejoin sont validés manuellement pour l'instant.
 - **Pas encore fait** : packaging Flatpak (M7), suite de benchmarks, décodage média, validation de stabilité longue à grande échelle.

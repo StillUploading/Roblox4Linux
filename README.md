@@ -29,6 +29,7 @@ Still incomplete:
 
 Known bugs and missing pieces, roughly in order of user impact:
 
+- [x] ~~**Session lost on exit**: users had to sign in again on every launch because cookies refreshed by the engine were never written back.~~ Fixed: periodic and on-exit export to `~/.local/share/roblox4linux/cookies` (see journal §11.17).
 - [ ] **Settings are not saved**: graphics settings and mouse sensitivity reset on every launch instead of persisting between sessions.
 - [ ] **Cache fragility**: a stale `/tmp/r4l/cache` can trigger a SIGFPE; `scripts/play.sh` works around it by wiping the cache on each start.
 - [ ] **Media APIs are stubs**: `AMediaCodec*` / `AImage*` decoding is not implemented (no Android media playback).
@@ -111,7 +112,7 @@ cargo build --release
 
 ### Logging in
 
-`scripts/login.sh` opens the official `roblox.com` login page in a WebKitGTK window. **The easiest way to sign in is to use Quick Sign-In** (the one-click login from a device where you are already signed in to Roblox) rather than typing your password in the embedded window. The session cookies are then exported to `R4L_COOKIE_FILE` (default `/tmp/r4l/cookies`); never commit or share this file.
+`scripts/login.sh` opens the official `roblox.com` login page in a WebKitGTK window. **The easiest way to sign in is to use Quick Sign-In** (the one-click login from a device where you are already signed in to Roblox) rather than typing your password in the embedded window. The session cookies are then exported to `R4L_COOKIE_FILE` (default `~/.local/share/roblox4linux/cookies`, outside `/tmp` so they survive reboots). During play, `r4l` periodically writes refreshed engine cookies (including `.ROBLOSECURITY`) back to this file and does so again on clean exit: the session is reused on the next launch without signing in again. Never commit or share this file.
 
 ![Quick Sign-In button highlighted on the Roblox login page](images/quick-sign-in.png)
 
@@ -143,7 +144,7 @@ R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
 |---|---|---|
 | `R4L_ROOT` | `/tmp/r4l` | Launcher work directory (`libroblox.so`, assets, cache, cookies); engine paths currently default to `/tmp/r4l` |
 | `R4L_APK_DIR` | `./apk` or `~/.local/share/roblox4linux/apk` | Where the official APKs live |
-| `R4L_COOKIE_FILE` | `/tmp/r4l/cookies` | Session cookies exported by `scripts/login.sh` |
+| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Session cookies exported by `scripts/login.sh` and updated by `r4l` |
 | `R4L_HOLD` | unset | Optional number of seconds before clean exit; when unset, the runtime runs until the player window is closed |
 | `R4L_START_GAME` / `R4L_PLACE_ID` | unset / `1818` | Join an experience directly |
 | `R4L_USER_ID` | `0` | Roblox user id passed to `StartGameParams` (set it to your account id if needed) |
@@ -176,7 +177,7 @@ apk/                  place the official APKs here (ignored by git)
 - **Media APIs are stubs**: `AMediaCodec*`/`AImage*` are not implemented; video playback through Android media codecs is not available.
 - **Cache fragility**: starting the engine with a stale `/tmp/r4l/cache` can cause a SIGFPE; `scripts/play.sh` wipes the cache on every launch. This is a workaround, not a root-cause fix.
 - **Working directory**: the Roblox engine may create empty `ContentProvider_<id>` directories in the current working directory (the launcher `cd`s into the repository). They are harmless and git-ignored.
-- **Login is external**: authentication uses the official roblox.com page in a WebKitGTK window, and the session cookies are written to `/tmp/r4l/cookies` (mode 600). Do not commit or share this file.
+- **Login is external**: authentication uses the official roblox.com page in a WebKitGTK window, and the session cookies are written to `~/.local/share/roblox4linux/cookies` (mode 600; the legacy `/tmp/r4l/cookies` path is still read as a fallback). Do not commit or share this file.
 - **Flags**: the full client flag payload is embedded in the binary; reducing it is still to be done.
 - **Testing**: automated coverage is limited to hash tests and the loader selftest; UI/rendering/input/rejoin scenarios are currently validated manually.
 - **Not implemented yet**: Flatpak packaging (M7), benchmark suite, media decoding, large-scale soak/stability validation.

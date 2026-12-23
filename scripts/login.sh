@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # r4l login : ouvre une fenetre de connexion Roblox (WebKitGTK) et exporte
-# les cookies de session vers R4L_COOKIE_FILE (defaut /tmp/r4l/cookies).
+# les cookies de session vers R4L_COOKIE_FILE
+# (defaut ~/.local/share/roblox4linux/cookies, persistant entre sessions).
 # Aucun binaire/chemin Sober n'est utilise.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="${1:-${R4L_COOKIE_FILE:-/tmp/r4l/cookies}}"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/roblox4linux"
+OUT="${1:-${R4L_COOKIE_FILE:-$DATA_DIR/cookies}}"
 BIN="$ROOT_DIR/target/release/r4l-login"
 SRC="$ROOT_DIR/tools/r4l-login.c"
 

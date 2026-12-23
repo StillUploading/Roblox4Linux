@@ -10,12 +10,14 @@
  * (chmod 600). Quitter la fenetre avant connexion annule l'ecriture.
  */
 #include <gtk/gtk.h>
+#include <glib/gstdio.h>
 #include <webkit2/webkit2.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-static const char *g_out = "/tmp/r4l/cookies";
+static const char *g_out = NULL;
+static char g_storage[4096];
 static GtkWidget *g_win = NULL;
 static WebKitCookieManager *g_mgr = NULL;
 static gboolean g_saved = FALSE;
@@ -37,6 +39,14 @@ static gboolean save_cookies(gpointer data)
         n++;
     }
     if (n > 0) {
+        char dir[4096];
+        snprintf(dir, sizeof(dir), "%s", g_out);
+        char *slash = strrchr(dir, '/');
+        if (slash) {
+            *slash = '\0';
+            if (dir[0])
+                g_mkdir_with_parents(dir, 0700);
+        }
         FILE *f = fopen(g_out, "wb");
         if (f) {
             fwrite(s->str, 1, s->len, f);
@@ -107,13 +117,41 @@ static gboolean on_decide_policy(WebKitWebView *view, WebKitPolicyDecision *deci
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && argv[1][0])
+    static char g_default_out[4096];
+    if (argc > 1 && argv[1][0]) {
         g_out = argv[1];
+    } else if (getenv("R4L_COOKIE_FILE") && getenv("R4L_COOKIE_FILE")[0]) {
+        g_out = getenv("R4L_COOKIE_FILE");
+    } else {
+        const char *xdg = getenv("XDG_DATA_HOME");
+        const char *home = getenv("HOME");
+        if (xdg && xdg[0])
+            snprintf(g_default_out, sizeof(g_default_out), "%s/roblox4linux/cookies", xdg);
+        else if (home && home[0])
+            snprintf(g_default_out, sizeof(g_default_out), "%s/.local/share/roblox4linux/cookies", home);
+        else
+            snprintf(g_default_out, sizeof(g_default_out), "/tmp/r4l/cookies");
+        g_out = g_default_out;
+    }
+    /* Le stockage WebKit persistant vit a cote du fichier de cookies exporte. */
+    {
+        char dir[4096];
+        snprintf(dir, sizeof(dir), "%s", g_out);
+        char *slash = strrchr(dir, '/');
+        if (slash) {
+            *slash = '\0';
+            if (dir[0])
+                g_mkdir_with_parents(dir, 0700);
+            snprintf(g_storage, sizeof(g_storage), "%s/login-cookies.sqlite", dir[0] ? dir : ".");
+        } else {
+            snprintf(g_storage, sizeof(g_storage), "login-cookies.sqlite");
+        }
+    }
     gtk_init(&argc, &argv);
     WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new());
     g_mgr = webkit_web_context_get_cookie_manager(webkit_web_view_get_context(view));
     webkit_cookie_manager_set_persistent_storage(
-        g_mgr, "/tmp/r4l/login-cookies.sqlite", WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+        g_mgr, g_storage, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
     webkit_cookie_manager_set_accept_policy(g_mgr, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
     g_signal_connect(view, "decide-policy", G_CALLBACK(on_decide_policy), NULL);
     webkit_web_view_load_uri(view, "https://www.roblox.com/login");
