@@ -488,3 +488,10 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
 - **Payload** : `config/flags_full_phase0.json` (27 929 flags, 1,7 Mo) remplacé par `config/flags_phase0.json` (875 flags, ~50 Ko) ; `include_str!` mis à jour dans `crates/r4l-core/src/jni.rs`.
 - **Méthode** : réduction par delta-debugging sur un test réel de connexion à la place 1818 (`Joining game` -> `Connection accepted` -> `onGameLoaded: placeId:1818`), complétée par `FIntLuaAppLoginRollout=100` pour l'affichage du menu d'accueil. Les essais intermédiaires qui ne joignaient pas la place étaient écartés.
 - **Validation** : 875 flags suffisent pour afficher le menu et rejoindre une expérience (`onGameLoaded` atteint) ; le surcoût mémoire/binaire des flags est ramené de ~1,7 Mo à ~50 Ko. Surcharge toujours possible via `R4L_CLIENT_SETTINGS_FILE`.
+
+
+### 11.20 Collage presse-papiers (Ctrl+V) dans les champs texte
+
+- **Problème** : impossible de coller du texte depuis le gestionnaire de mots de passe ou une autre application dans les champs Roblox (login, recherche, chat).
+- **Correctif** : le shim X11 (`crates/r4l-core/shim/egl_gles_shim.c`) détecte Ctrl+V / Ctrl+Shift+V / Shift+Insert, consomme la touche et lit la sélection X11 `CLIPBOARD` (UTF-8, repli `STRING`) sur une connexion X11 dédiée pour ne pas perturber les événements du jeu. Le runtime Rust (`crates/r4l-core/src/jni.rs`) ajoute le texte au champ actif et appelle `syncTextboxTextAndCursorPosition2`.
+- **Validation** : sous Xvfb, collage de `HelloPaste123` dans le champ Username/Email/Phone de l'écran de connexion Roblox : log `collage X11 (13 octets)` puis `syncTextboxTextAndCursorPosition2("HelloPaste123", cursor=13)`.

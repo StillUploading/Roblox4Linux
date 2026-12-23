@@ -2337,6 +2337,35 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                             _ => {}
                         }
                     }
+                    // Collage (Ctrl+V / Ctrl+Shift+V / Shift+Insert) : lit le
+                    // presse-papiers X11 (UTF-8) et l'ajoute au champ texte actif.
+                    if unsafe { r4l_input_take_paste() } != 0 {
+                        let id = textbox().lock().unwrap().0;
+                        if id != 0 {
+                            let mut cbuf = vec![0u8; 16384];
+                            let cn = unsafe {
+                                r4l_clipboard_get_text(cbuf.as_mut_ptr() as *mut c_char, cbuf.len() as i32)
+                            };
+                            if cn > 0 {
+                                let raw = String::from_utf8_lossy(&cbuf[..cn as usize]);
+                                // Les champs Roblox sont mono-ligne : retirer les
+                                // sauts de ligne eventuels du presse-papiers.
+                                let pasted: String = raw.chars().filter(|&c| c != '\r' && c != '\n').collect();
+                                if !pasted.is_empty() {
+                                    if std::env::var_os("R4L_TEXT_DEBUG").is_some() {
+                                        log(&format!("collage X11 ({} octets): {:?}", pasted.len(), pasted));
+                                    }
+                                    let mut tb = textbox().lock().unwrap();
+                                    if tb.0 == id {
+                                        tb.1.push_str(&pasted);
+                                        let txt = tb.1.clone();
+                                        drop(tb);
+                                        sync_text(&txt);
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // Texte imprime au clavier (XLookupString -> Latin-1) : mise a
                     // jour en direct du champ actif via syncTextboxTextAndCursorPosition2,
                     // exactement comme RbxKeyboard.k() cote Android.
@@ -2490,4 +2519,6 @@ extern "C" {
     fn r4l_gfx_get_size(w: *mut i32, h: *mut i32);
     fn ALooper_pollOnce(timeout_ms: i32, out_fd: *mut i32, out_events: *mut i32, out_data: *mut *mut c_void) -> i32;
     fn r4l_input_take_text(out: *mut c_char, cap: i32) -> i32;
+    fn r4l_input_take_paste() -> i32;
+    fn r4l_clipboard_get_text(out: *mut c_char, cap: i32) -> i32;
 }

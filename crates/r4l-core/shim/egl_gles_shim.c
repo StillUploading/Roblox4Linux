@@ -14,6 +14,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
+#include <sys/select.h>
 
 typedef int32_t EGLint;
 typedef uint32_t EGLBoolean;
@@ -712,6 +713,108 @@ static int32_t xkey_to_android(unsigned long ks) {
  * champs texte Roblox (nativePassText). */
 static char g_text_queue[512];
 static int g_text_len = 0;
+static int g_paste_requested = 0;
+
+/* Signale une demande de collage (Ctrl+V / Ctrl+Shift+V / Shift+Insert). */
+int r4l_input_take_paste(void) {
+    int v = g_paste_requested;
+    g_paste_requested = 0;
+    return v;
+}
+
+/* Lit le texte (UTF-8) du presse-papiers X11 (selection CLIPBOARD) sur une
+ * connexion X11 dediee pour ne pas perturber la file d'evenements du jeu.
+ * Retourne le nombre d'octets ecrits dans out (sans NUL final). */
+int r4l_clipboard_get_text(char *out, int cap) {
+    if (!out || cap <= 1 || !g_x11_lib || !g_x_dpy) {
+        return 0;
+    }
+    typedef void *(*XOpenDisplay_t)(const char *);
+    typedef unsigned long (*XDefaultRootWindow_t)(void *);
+    typedef unsigned long (*XCreateSimpleWindow_t)(void *, unsigned long, int, int, unsigned int, unsigned int,
+                                                  unsigned int, unsigned long, unsigned long);
+    typedef unsigned long (*XInternAtom_t)(void *, const char *, int);
+    typedef int (*XConvertSelection_t)(void *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
+    typedef int (*XFlush_t)(void *);
+    typedef int (*XConnectionNumber_t)(void *);
+    typedef int (*XNextEvent_t)(void *, void *);
+    typedef int (*XGetWindowProperty_t)(void *, unsigned long, unsigned long, long, long, int, unsigned long,
+                                        unsigned long *, int *, unsigned long *, unsigned long *, unsigned char **);
+    typedef int (*XFree_t)(void *);
+    typedef int (*XCloseDisplay_t)(void *);
+    XOpenDisplay_t c_open = (XOpenDisplay_t)dlsym(g_x11_lib, "XOpenDisplay");
+    XDefaultRootWindow_t c_root = (XDefaultRootWindow_t)dlsym(g_x11_lib, "XDefaultRootWindow");
+    XCreateSimpleWindow_t c_create = (XCreateSimpleWindow_t)dlsym(g_x11_lib, "XCreateSimpleWindow");
+    XInternAtom_t c_atom = (XInternAtom_t)dlsym(g_x11_lib, "XInternAtom");
+    XConvertSelection_t c_convert = (XConvertSelection_t)dlsym(g_x11_lib, "XConvertSelection");
+    XFlush_t c_flush = (XFlush_t)dlsym(g_x11_lib, "XFlush");
+    XConnectionNumber_t c_conn = (XConnectionNumber_t)dlsym(g_x11_lib, "XConnectionNumber");
+    XNextEvent_t c_next = (XNextEvent_t)dlsym(g_x11_lib, "XNextEvent");
+    XGetWindowProperty_t c_getprop = (XGetWindowProperty_t)dlsym(g_x11_lib, "XGetWindowProperty");
+    XFree_t c_free = (XFree_t)dlsym(g_x11_lib, "XFree");
+    XCloseDisplay_t c_close = (XCloseDisplay_t)dlsym(g_x11_lib, "XCloseDisplay");
+    if (!c_open || !c_root || !c_create || !c_atom || !c_convert || !c_flush || !c_conn ||
+        !c_next || !c_getprop || !c_free || !c_close) {
+        return 0;
+    }
+    const char *disp = getenv("DISPLAY");
+    if (!disp || !*disp) disp = ":0.0";
+    void *dpy = c_open(disp);
+    if (!dpy) return 0;
+    unsigned long root = c_root(dpy);
+    unsigned long win = c_create(dpy, root, 0, 0, 1, 1, 0, 0, 0);
+    if (!win) { c_close(dpy); return 0; }
+    unsigned long clipboard = c_atom(dpy, "CLIPBOARD", 0);
+    unsigned long property = c_atom(dpy, "R4L_CLIPBOARD", 0);
+    unsigned long targets[2];
+    targets[0] = c_atom(dpy, "UTF8_STRING", 0);
+    targets[1] = c_atom(dpy, "STRING", 0);
+    int got = 0;
+    for (int ti = 0; ti < 2 && !got; ti++) {
+        if (!targets[ti]) continue;
+        c_convert(dpy, clipboard, targets[ti], property, win, 0);
+        c_flush(dpy);
+        int fd = c_conn(dpy);
+        int done = 0;
+        for (int tries = 0; tries < 20 && !done; tries++) {
+            fd_set rfds;
+            FD_ZERO(&rfds);
+            FD_SET(fd, &rfds);
+            struct timeval tv;
+            tv.tv_sec = 0;
+            tv.tv_usec = 50000; /* 50 ms, ~1 s max */
+            int r = select(fd + 1, &rfds, NULL, NULL, &tv);
+            if (r <= 0) continue;
+            /* SelectionNotify ou autre evenement sur la connexion dediee. */
+            union { long l[32]; unsigned char b[256]; } ev;
+            memset(&ev, 0, sizeof(ev));
+            c_next(dpy, ev.b);
+            if ((int)ev.l[0] == 31) { /* SelectionNotify */
+                unsigned long prop = (unsigned long)ev.l[7];
+                if (prop) {
+                    unsigned long actual_type = 0, nitems = 0, bytes_after = 0;
+                    int actual_format = 0;
+                    unsigned char *data = NULL;
+                    long long_len = (cap + 3) / 4;
+                    if (c_getprop(dpy, win, prop, 0, long_len, 1, 0, &actual_type,
+                                  &actual_format, &nitems, &bytes_after, &data) == 0 && data) {
+                        if (actual_format == 8 && nitems > 0) {
+                            int n = (int)nitems;
+                            if (n > cap - 1) n = cap - 1;
+                            memcpy(out, data, (size_t)n);
+                            out[n] = '\0';
+                            got = n;
+                        }
+                        c_free(data);
+                    }
+                }
+                done = 1;
+            }
+        }
+    }
+    c_close(dpy);
+    return got;
+}
 
 int r4l_input_take_text(char *out, int cap) {
     if (!out || cap <= 0 || g_text_len <= 0) {
@@ -931,6 +1034,23 @@ int r4l_input_poll(R4lInputEvent *out, int max) {
                      * un release sans press est sans effet cote moteur, mais
                      * un release oublie laisse la touche bloquee. */
                     pressed_keys[detail] = 0;
+                }
+                unsigned int xstate = (unsigned int)(uint32_t)ev.l[10];
+                if (is_press) {
+                    unsigned long ks_key = 0;
+                    if (xkb_keycode_to_keysym) {
+                        ks_key = xkb_keycode_to_keysym(g_x_dpy, detail, 0, 0);
+                    }
+                    int ctrl = (xstate & 0x4) != 0; /* ControlMask */
+                    int shift = (xstate & 0x1) != 0; /* ShiftMask */
+                    int is_v = (ks_key == 0x76 || ks_key == 0x56); /* v / V */
+                    int is_insert = (ks_key == 0xff63); /* XK_Insert */
+                    if ((ctrl && is_v) || (shift && is_insert)) {
+                        /* Collage : ne pas envoyer la touche au moteur, le
+                         * runtime Rust gere le texte via r4l_clipboard_get_text. */
+                        g_paste_requested = 1;
+                        continue;
+                    }
                 }
                 if (is_press && x_lookup_string && g_text_len < (int)sizeof(g_text_queue) - 8) {
                     char tb[16];
