@@ -1731,11 +1731,11 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
     // initialise et que les cookies soient repris dans son moteur de cookies.
     if ret != 0 {
         let settings_cls = make_class("com/roblox/engine/jni/NativeSettingsInterface");
-        // Cookies Roblox : la couche Java (rg.a1.T0) lit le cookie jar de
-        // l'utilisateur puis appelle nativeSetMultipleCookies(domaine, cookies).
-        // Optionnel et independant : fichier fourni par l'utilisateur via
-        // R4L_COOKIE_FILE (ou /tmp/r4l/cookies). Sans cookies, demarrage non
-        // authentifie (le flux de login natif reste a brancher).
+        // Cookies Roblox : la couche Java (rg.a1.T0) lit le cookie jar puis
+        // appelle nativeSetMultipleCookies(domaine, cookies). On reinjecte ici
+        // la session exportee par r4l lors d'un lancement precedent
+        // (R4L_COOKIE_FILE) ; au premier lancement, l'utilisateur se connecte
+        // directement dans l'interface Roblox et les cookies sont reexportes.
         let cookie_path = default_cookie_path();
         if let Some(addr) = lib.export_addr("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetMultipleCookies") {
             if let Some(cookies) = load_cookie_file(&cookie_path) {

@@ -474,3 +474,10 @@ R4L_START_GAME=1 R4L_PLACE_ID=142823291 \
   - `crates/r4l-core/src/jni.rs` : le jar de cookies est exporté depuis le moteur via `nativeGetCookiesInNetscapeFormat(https://www.roblox.com)`, converti en `nom=valeur; ...`, puis écrit atomiquement (mode 600) vers `R4L_COOKIE_FILE` toutes les 30 s et à la fermeture propre de la fenêtre. Les logs JNI n'impriment plus le contenu des cookies exportés.
   - Chemin par défaut déplacé vers `$XDG_DATA_HOME/roblox4linux/cookies` (repli `~/.local/share/roblox4linux/cookies`), avec lecture de l'ancien `/tmp/r4l/cookies` en secours ; `scripts/login.sh` et `tools/r4l-login.c` utilisent le même chemin (et le stockage WebKit persistant est placé à côté).
   - La réimportation au lancement accepte le format `nom=valeur; ...` de `login.sh` comme le format Netscape du moteur. Validé par deux lancements successifs (hors Xvfb, `R4L_HOLD=5`) : cookie factice chargé, exporté, rechargé et réexporté à l'identique (`.ROBLOSECURITY=test123; foo=bar`).
+
+
+### 11.18 Suppression de l'outil de connexion externe (`login.sh`)
+
+- **Décision** : `scripts/login.sh` et `tools/r4l-login.c` (fenêtre WebKitGTK externe + export manuel des cookies) ne fonctionnaient pas de manière fiable et ne sont plus nécessaires puisque la connexion se fait directement dans l'interface Roblox.
+- **Suppression** : `scripts/login.sh`, `tools/r4l-login.c`, `images/quick-sign-in.png` ; dépendances WebKitGTK/GTK retirées des prérequis et de la documentation.
+- **Conservé** : la persistance automatique de session côté runtime (export/réinjection des cookies du moteur vers `R4L_COOKIE_FILE`, cf. §11.17) fonctionne avec la connexion directe dans le client.

@@ -61,14 +61,13 @@ The Roblox engine is loaded as a shared object and driven through simulated Andr
 - Mesa with EGL/GLESv2 (OpenGL ES) support; ALSA (`libasound2`).
 - Build tools: Rust/Cargo (edition 2021), `gcc`, `ar`.
 - Utilities: `apksigner` (Android build-tools), `unzip`, `sha256sum`, `bash`.
-- For the official login window: WebKitGTK 4.1 and GTK 3 development packages (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `pkg-config`).
 - Optional: `gamemoderun`, `mangohud`, `flatpak` for benchmarks/performance.
 
 Example on Debian/Ubuntu:
 
 ```bash
 sudo apt-get install -y build-essential cargo apksigner unzip \
-  libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config libasound2 \
+  pkg-config libasound2 \
   mesa-utils libegl1 libgles2
 ```
 
@@ -102,7 +101,6 @@ Place the two files in `./apk/`, or point `R4L_APK_DIR` to the folder containing
 cargo build --release
 ./target/release/r4l selftest     # loader selftest
 ./scripts/preflight.sh            # host + tool + APK signature checks
-./scripts/login.sh                # once: official roblox.com login window -> cookies
 ./scripts/play.sh                 # opens the Roblox Home menu until you close the window
 ./scripts/play.sh 1818            # join an experience (here place 1818) until you close the window
 ./scripts/play.sh 1818 60         # join place 1818 for 60 s, then clean exit
@@ -112,11 +110,9 @@ cargo build --release
 
 ### Logging in
 
-`scripts/login.sh` opens the official `roblox.com` login page in a WebKitGTK window. **The easiest way to sign in is to use Quick Sign-In** (the one-click login from a device where you are already signed in to Roblox) rather than typing your password in the embedded window. The session cookies are then exported to `R4L_COOKIE_FILE` (default `~/.local/share/roblox4linux/cookies`, outside `/tmp` so they survive reboots). During play, `r4l` periodically writes refreshed engine cookies (including `.ROBLOSECURITY`) back to this file and does so again on clean exit: the session is reused on the next launch without signing in again. Never commit or share this file.
+Sign in **directly in the Roblox interface** on the first `scripts/play.sh` launch (the client's own login screen). No external tool is needed.
 
-![Quick Sign-In button highlighted on the Roblox login page](images/quick-sign-in.png)
-
-On the Roblox login page, click the highlighted **Quick Sign-In** button and follow the instructions shown on your other signed-in device. You can also select the sample image above to view it at full size.
+The session is persisted automatically: `r4l` periodically exports engine-refreshed cookies (including `.ROBLOSECURITY`) to `R4L_COOKIE_FILE` (default `~/.local/share/roblox4linux/cookies`, outside `/tmp` so they survive reboots) and injects them again on the next launch. Never commit or share this file.
 
 Direct runtime invocation:
 
@@ -144,7 +140,7 @@ R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
 |---|---|---|
 | `R4L_ROOT` | `/tmp/r4l` | Launcher work directory (`libroblox.so`, assets, cache, cookies); engine paths currently default to `/tmp/r4l` |
 | `R4L_APK_DIR` | `./apk` or `~/.local/share/roblox4linux/apk` | Where the official APKs live |
-| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Session cookies exported by `scripts/login.sh` and updated by `r4l` |
+| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Engine session cookies, exported and re-injected automatically by `r4l` |
 | `R4L_HOLD` | unset | Optional number of seconds before clean exit; when unset, the runtime runs until the player window is closed |
 | `R4L_START_GAME` / `R4L_PLACE_ID` | unset / `1818` | Join an experience directly |
 | `R4L_USER_ID` | `0` | Roblox user id passed to `StartGameParams` (set it to your account id if needed) |
@@ -165,8 +161,7 @@ crates/r4l-core/      Rust core: APK/ELF parsing, loader, JNI bridge, stubs, hos
   shim/egl_gles_shim.c EGL/GLESv2 → Mesa/X11 bridge, X11 input
   shim/audio_shim.c   OpenSL ES/AAudio → ALSA
 crates/r4l-cli/       `r4l` command-line binary
-scripts/              prepare.sh, login.sh, play.sh, preflight.sh, benchmark scripts
-tools/r4l-login.c     WebKitGTK login window (official roblox.com page, cookie export)
+scripts/              prepare.sh, play.sh, preflight.sh, benchmark scripts
 config/               embedded Roblox client flags
 docs/                 architecture decision record, roadmap, development journal, reports
 apk/                  place the official APKs here (ignored by git)
@@ -177,7 +172,7 @@ apk/                  place the official APKs here (ignored by git)
 - **Media APIs are stubs**: `AMediaCodec*`/`AImage*` are not implemented; video playback through Android media codecs is not available.
 - **Cache fragility**: starting the engine with a stale `/tmp/r4l/cache` can cause a SIGFPE; `scripts/play.sh` wipes the cache on every launch. This is a workaround, not a root-cause fix.
 - **Working directory**: the Roblox engine may create empty `ContentProvider_<id>` directories in the current working directory (the launcher `cd`s into the repository). They are harmless and git-ignored.
-- **Login is external**: authentication uses the official roblox.com page in a WebKitGTK window, and the session cookies are written to `~/.local/share/roblox4linux/cookies` (mode 600; the legacy `/tmp/r4l/cookies` path is still read as a fallback). Do not commit or share this file.
+- **Session**: sign-in happens in the Roblox interface; session cookies are written to `~/.local/share/roblox4linux/cookies` (mode 600; the legacy `/tmp/r4l/cookies` path is still read as a fallback). Do not commit or share this file.
 - **Flags**: the full client flag payload is embedded in the binary; reducing it is still to be done.
 - **Testing**: automated coverage is limited to hash tests and the loader selftest; UI/rendering/input/rejoin scenarios are currently validated manually.
 - **Not implemented yet**: Flatpak packaging (M7), benchmark suite, media decoding, large-scale soak/stability validation.

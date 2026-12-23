@@ -61,14 +61,13 @@ Le moteur Roblox est chargé comme une bibliothèque partagée et piloté via de
 - Mesa avec EGL/GLESv2 (OpenGL ES) ; ALSA (`libasound2`).
 - Outils de compilation : Rust/Cargo (édition 2021), `gcc`, `ar`.
 - Utilitaires : `apksigner` (Android build-tools), `unzip`, `sha256sum`, `bash`.
-- Pour la fenêtre de connexion officielle : paquets de développement WebKitGTK 4.1 et GTK 3 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `pkg-config`).
 - Optionnel : `gamemoderun`, `mangohud`, `flatpak` pour benchmarks/performances.
 
 Exemple sur Debian/Ubuntu :
 
 ```bash
 sudo apt-get install -y build-essential cargo apksigner unzip \
-  libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config libasound2 \
+  pkg-config libasound2 \
   mesa-utils libegl1 libgles2
 ```
 
@@ -102,7 +101,6 @@ Placer les deux fichiers dans `./apk/`, ou indiquer le dossier les contenant via
 cargo build --release
 ./target/release/r4l selftest     # selftest du chargeur
 ./scripts/preflight.sh            # contrôles hôte + outils + signature APK
-./scripts/login.sh                # une fois : fenêtre officielle roblox.com -> cookies
 ./scripts/play.sh                 # ouvre le menu d'accueil Roblox jusqu'à fermeture de la fenêtre
 ./scripts/play.sh 1818            # lance une expérience (ici place 1818) jusqu'à fermeture de la fenêtre
 ./scripts/play.sh 1818 60         # lance la place 1818 pendant 60 s puis sort proprement
@@ -112,11 +110,9 @@ cargo build --release
 
 ### Connexion
 
-`scripts/login.sh` ouvre la page de connexion officielle `roblox.com` dans une fenêtre WebKitGTK. **Le plus simple pour se connecter est d'utiliser Quick Sign-In** (connexion en un clic depuis un appareil où vous êtes déjà connecté à Roblox) plutôt que de saisir votre mot de passe dans la fenêtre intégrée. Les cookies de session sont ensuite exportés vers `R4L_COOKIE_FILE` (défaut `~/.local/share/roblox4linux/cookies`, hors de `/tmp` pour survivre aux redémarrages). Pendant la partie, `r4l` réexporte régulièrement les cookies rafraîchis par le moteur (dont `.ROBLOSECURITY`) vers ce même fichier, puis à la fermeture propre : la session est conservée au lancement suivant sans nouvelle connexion. Ne commitez et ne partagez jamais ce fichier.
+La connexion se fait **directement dans l'interface Roblox** au premier lancement de `scripts/play.sh` (écran de connexion du client). Aucun outil externe n'est nécessaire.
 
-![Bouton Quick Sign-In entouré sur la page de connexion Roblox](images/quick-sign-in.png)
-
-Sur la page de connexion Roblox, cliquez sur le bouton **Quick Sign-In** entouré et suivez les instructions affichées sur votre autre appareil déjà connecté. Vous pouvez aussi cliquer sur l'image ci-dessus pour l'ouvrir en grand.
+La session est conservée automatiquement : `r4l` exporte périodiquement les cookies rafraîchis par le moteur (dont `.ROBLOSECURITY`) vers `R4L_COOKIE_FILE` (défaut `~/.local/share/roblox4linux/cookies`, hors de `/tmp` pour survivre aux redémarrages) et les réinjecte au lancement suivant. Ne commitez et ne partagez jamais ce fichier.
 
 Lancement direct du runtime :
 
@@ -144,7 +140,7 @@ R4L_START_GAME=1 R4L_PLACE_ID=1818 R4L_HOLD=30 \
 |---|---|---|
 | `R4L_ROOT` | `/tmp/r4l` | Dossier de travail du lanceur (`libroblox.so`, assets, cache, cookies) ; les chemins du moteur restent par défaut dans `/tmp/r4l` |
 | `R4L_APK_DIR` | `./apk` ou `~/.local/share/roblox4linux/apk` | Où se trouvent les APK officiels |
-| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Cookies de session exportés par `scripts/login.sh` puis mis à jour par `r4l` |
+| `R4L_COOKIE_FILE` | `~/.local/share/roblox4linux/cookies` | Cookies de session du moteur, exportés et réinjectés automatiquement par `r4l` |
 | `R4L_HOLD` | non défini | Nombre de secondes optionnel avant sortie propre ; non défini, le runtime tourne jusqu'à fermeture de la fenêtre |
 | `R4L_START_GAME` / `R4L_PLACE_ID` | non défini / `1818` | Rejoindre une expérience directement |
 | `R4L_USER_ID` | `0` | Id utilisateur Roblox transmis à `StartGameParams` (à définir avec l'id de votre compte si nécessaire) |
@@ -165,8 +161,7 @@ crates/r4l-core/      cœur Rust : parsing APK/ELF, chargeur, pont JNI, stubs, t
   shim/egl_gles_shim.c pont EGL/GLESv2 → Mesa/X11, entrée X11
   shim/audio_shim.c   OpenSL ES/AAudio → ALSA
 crates/r4l-cli/       binaire en ligne de commande `r4l`
-scripts/              prepare.sh, login.sh, play.sh, preflight.sh, scripts de benchmark
-tools/r4l-login.c     fenêtre de connexion WebKitGTK (page officielle roblox.com, export cookies)
+scripts/              prepare.sh, play.sh, preflight.sh, scripts de benchmark
 config/               flags du client Roblox embarqués
 docs/                 ADR d'architecture, roadmap, journal de développement, rapports
 apk/                  placer ici les APK officiels (ignoré par git)
@@ -177,7 +172,7 @@ apk/                  placer ici les APK officiels (ignoré par git)
 - **API média en stub** : `AMediaCodec*`/`AImage*` ne sont pas implémentés ; la lecture vidéo via les codecs média Android n'est pas disponible.
 - **Fragilité du cache** : démarrer le moteur avec un `/tmp/r4l/cache` résiduel peut provoquer un SIGFPE ; `scripts/play.sh` vide le cache à chaque lancement. C'est un contournement, pas une correction de fond.
 - **Répertoire courant** : le moteur Roblox peut créer des dossiers vides `ContentProvider_<id>` dans le répertoire courant (le lanceur fait `cd` dans le dépôt). Ils sont sans effet et ignorés par git.
-- **Connexion externe** : l'authentification passe par la page officielle roblox.com dans une fenêtre WebKitGTK, et les cookies de session sont écrits dans `~/.local/share/roblox4linux/cookies` (mode 600 ; l'ancien chemin `/tmp/r4l/cookies` reste lu en secours). Ne pas commiter ni partager ce fichier.
+- **Session** : la connexion se fait dans l'interface Roblox ; les cookies de session sont écrits dans `~/.local/share/roblox4linux/cookies` (mode 600 ; l'ancien chemin `/tmp/r4l/cookies` reste lu en secours). Ne pas commiter ni partager ce fichier.
 - **Flags** : le payload complet des flags du client est embarqué dans le binaire ; sa réduction reste à faire.
 - **Tests** : la couverture automatisée se limite aux tests de hash et au selftest du chargeur ; les scénarios UI/rendu/entrée/rejoin sont validés manuellement pour l'instant.
 - **Pas encore fait** : packaging Flatpak (M7), suite de benchmarks, décodage média, validation de stabilité longue à grande échelle.
