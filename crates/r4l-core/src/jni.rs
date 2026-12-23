@@ -72,6 +72,14 @@ static NEW_GLOBAL_COUNT: AtomicUsize = AtomicUsize::new(0);
 // JNI cree une chaine a partir de la sortie de nativeGetCookiesInNetscapeFormat.
 static COOKIE_LOG_SENSITIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+// Demande d'arret propre (SIGINT/SIGTERM/SIGHUP) : permet de sauvegarder les
+// cookies rafraichis avant de quitter.
+static STOP_SIGNAL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn r4l_signal_stop(_sig: i32) {
+    STOP_SIGNAL.store(true, Ordering::SeqCst);
+}
 static AUDIO: OnceLock<Mutex<Option<AudioSink>>> = OnceLock::new();
 // Etat du champ texte actif (id natif du TextBox + contenu simule).
 static TEXTBOX: OnceLock<Mutex<(u64, String)>> = OnceLock::new();
@@ -2134,11 +2142,24 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
                 let mut last_poke = std::time::Instant::now() - std::time::Duration::from_secs(5);
                 let mut last_cookie_save = std::time::Instant::now();
                 let mut sg_done = false;
+                STOP_SIGNAL.store(false, Ordering::SeqCst);
+                {
+                    extern "C" { fn signal(sig: i32, handler: usize) -> usize; }
+                    unsafe {
+                        signal(1, r4l_signal_stop as usize);   // SIGHUP
+                        signal(2, r4l_signal_stop as usize);   // SIGINT (Ctrl-C)
+                        signal(15, r4l_signal_stop as usize);  // SIGTERM
+                    }
+                }
                 loop {
+                    if STOP_SIGNAL.load(Ordering::SeqCst) {
+                        log("signal received: clean shutdown");
+                        break;
+                    }
                     // Export periodique du cookie jar : le moteur fait tourner
                     // .ROBLOSECURITY pendant la session ; sans sauvegarde, le
                     // fichier de login devient obsolete au lancement suivant.
-                    if last_cookie_save.elapsed().as_secs() >= 30 {
+                    if last_cookie_save.elapsed().as_secs() >= 5 {
                         last_cookie_save = std::time::Instant::now();
                         let _ = persist_engine_cookies(lib, env, &cookie_domains(), &default_cookie_path());
                     }

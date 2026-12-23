@@ -31,7 +31,7 @@ if [[ "${R4L_PREPARE_FORCE:-0}" != "1" && -f "$SO" && -d "$ASSETS/assets" ]]; th
 fi
 
 TMP_APK=""
-cleanup() { [[ -n "$TMP_APK" ]] && rm -rf "$TMP_APK"; }
+cleanup() { if [[ -n "$TMP_APK" ]]; then rm -rf "$TMP_APK"; fi; }
 trap cleanup EXIT
 
 if [[ ! -f "$APK_DIR/base.apk" || ! -f "$APK_DIR/split_config.x86_64.apk" ]]; then

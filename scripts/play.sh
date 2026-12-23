@@ -52,6 +52,40 @@ if [[ ! -x "$R4L_BIN" ]]; then
     echo "r4l not found: $R4L_BIN (run: cargo build --release)" >&2
     exit 1
 fi
+
+# Check the installed APKs and only download when an update is really needed.
+if [[ -z "${R4L_APK_DIR:-}" ]]; then
+    if [[ -f "$ROOT_DIR/apk/base.apk" || -f "$ROOT_DIR/apk/split_config.x86_64.apk" ]]; then
+        APK_DIR="$ROOT_DIR/apk"
+    else
+        APK_DIR="$HOME/.local/share/roblox4linux/apk"
+    fi
+else
+    APK_DIR="$R4L_APK_DIR"
+fi
+if [[ -x "$ROOT_DIR/scripts/install.sh" ]]; then
+    if [[ -f "$APK_DIR/base.apk" && -f "$APK_DIR/split_config.x86_64.apk" ]]; then
+        if "$ROOT_DIR/scripts/install.sh" --check-only --dir "$APK_DIR"; then
+            APK_CHECK_RC=0
+        else
+            APK_CHECK_RC=$?
+        fi
+        if [[ "$APK_CHECK_RC" == "10" ]]; then
+            echo "[play] APK update available; running scripts/install.sh..."
+            if ! "$ROOT_DIR/scripts/install.sh" --dir "$APK_DIR"; then
+                echo "[play] WARNING: APK update failed; continuing with current files" >&2
+            fi
+        elif [[ "$APK_CHECK_RC" != "0" ]]; then
+            echo "[play] WARNING: cannot check latest APK (offline?); continuing with current files" >&2
+        fi
+    else
+        echo "[play] APK files missing; running scripts/install.sh..."
+        if ! "$ROOT_DIR/scripts/install.sh" --dir "$APK_DIR"; then
+            echo "[play] WARNING: APK installation failed" >&2
+        fi
+    fi
+fi
+
 if [[ ! -f "$SO" || ! -d "$ASSETS/assets" ]]; then
     R4L_ROOT="$R4L_ROOT" "$ROOT_DIR/scripts/prepare.sh"
 fi
