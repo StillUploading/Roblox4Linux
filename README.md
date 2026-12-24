@@ -133,7 +133,7 @@ cargo build --release
 ./scripts/play.sh 1818 60         # join place 1818 for 60 s, then clean exit
 ```
 
-`scripts/play.sh` checks the APKs on launch (and runs `scripts/install.sh` when needed), then runs `scripts/prepare.sh` automatically if `libroblox.so` or the assets are missing. Default work directory: `/tmp/r4l` (override with `R4L_ROOT`). The launcher clears `cache/` and `external/` before each run. `files/` (settings, persistent storage) is kept in `~/.local/share/roblox4linux/files` and linked from `/tmp/r4l/files`, so it survives `/tmp` cleanup and reboots. `R4L_RESET=1` also resets this persistent folder. By default there is no timeout: the runtime exits cleanly when you close the player window.
+`scripts/play.sh` automatically builds `r4l` (`cargo build --release`) if the binary is missing, checks the APKs on launch (and runs `scripts/install.sh` when needed), then runs `scripts/prepare.sh` automatically if `libroblox.so` or the assets are missing. Default work directory: `/tmp/r4l` (override with `R4L_ROOT`). The launcher clears `cache/` and `external/` before each run. `files/` (settings, persistent storage) is kept in `~/.local/share/roblox4linux/files` and linked from `/tmp/r4l/files`, so it survives `/tmp` cleanup and reboots. `R4L_RESET=1` also resets this persistent folder. By default there is no timeout: the runtime exits cleanly when you close the player window.
 
 ### Logging in
 

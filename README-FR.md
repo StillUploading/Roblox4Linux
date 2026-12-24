@@ -133,7 +133,7 @@ cargo build --release
 ./scripts/play.sh 1818 60         # lance la place 1818 pendant 60 s puis sort proprement
 ```
 
-`scripts/play.sh` vérifie les APK au lancement (et appelle `scripts/install.sh` si besoin), puis appelle automatiquement `scripts/prepare.sh` si `libroblox.so` ou les assets manquent. Dossier de travail par défaut : `/tmp/r4l` (surcharge via `R4L_ROOT`). Le lanceur efface `cache/` et `external/` avant chaque lancement. Le dossier `files/` (réglages, stockage persistant) est conservé dans `~/.local/share/roblox4linux/files` et exposé via un lien vers `/tmp/r4l/files` : il survit au nettoyage de `/tmp` et aux redémarrages. `R4L_RESET=1` réinitialise aussi ce dossier persistant. Par défaut il n'y a pas de minuterie : le runtime se termine proprement quand vous fermez la fenêtre.
+`scripts/play.sh` compile automatiquement `r4l` (`cargo build --release`) si le binaire manque, vérifie les APK au lancement (et appelle `scripts/install.sh` si besoin), puis appelle automatiquement `scripts/prepare.sh` si `libroblox.so` ou les assets manquent. Dossier de travail par défaut : `/tmp/r4l` (surcharge via `R4L_ROOT`). Le lanceur efface `cache/` et `external/` avant chaque lancement. Le dossier `files/` (réglages, stockage persistant) est conservé dans `~/.local/share/roblox4linux/files` et exposé via un lien vers `/tmp/r4l/files` : il survit au nettoyage de `/tmp` et aux redémarrages. `R4L_RESET=1` réinitialise aussi ce dossier persistant. Par défaut il n'y a pas de minuterie : le runtime se termine proprement quand vous fermez la fenêtre.
 
 ### Connexion
 

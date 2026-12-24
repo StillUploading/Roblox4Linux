@@ -48,9 +48,23 @@ case "${1:-}" in
         ;;
 esac
 
+DEFAULT_BIN="$ROOT_DIR/target/release/r4l"
 if [[ ! -x "$R4L_BIN" ]]; then
-    echo "r4l not found: $R4L_BIN (run: cargo build --release)" >&2
-    exit 1
+    if [[ "$R4L_BIN" == "$DEFAULT_BIN" ]]; then
+        if ! command -v cargo >/dev/null 2>&1; then
+            echo "[play] r4l is not built and cargo was not found; install Rust/Cargo first" >&2
+            exit 1
+        fi
+        echo "[play] r4l is not built; running cargo build --release..."
+        if ! (cd "$ROOT_DIR" && cargo build --release); then
+            echo "[play] ERROR: cargo build --release failed" >&2
+            exit 1
+        fi
+    fi
+    if [[ ! -x "$R4L_BIN" ]]; then
+        echo "[play] r4l not found: $R4L_BIN (run: cargo build --release)" >&2
+        exit 1
+    fi
 fi
 
 # Check the installed APKs and only download when an update is really needed.
