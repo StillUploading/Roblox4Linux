@@ -659,6 +659,7 @@ call_fn!(jni_call_instance_v_f64, f64, false, CallMode::V);
 unsafe extern "C" fn jni_get_object_field(_e: *mut c_void, _obj: *mut c_void, fid: *mut c_void) -> *mut c_void {
     let info = fields().lock().unwrap().get(&(fid as usize)).cloned();
     let name = info.as_ref().map(|f| f.name.as_str()).unwrap_or("");
+    let dynamic_asset = format!("{}/assets/assets/content/", engine_root());
     let val: &str = match name {
         "osVersion" => "13",
         "RELEASE" => "13",
@@ -676,7 +677,7 @@ unsafe extern "C" fn jni_get_object_field(_e: *mut c_void, _obj: *mut c_void, fi
         "displayResolution" => "1280x720",
         "country" => "US",
         "networkType" => "wifi",
-        "assetFolderPath" => "/tmp/r4l/assets/assets/content/",
+        "assetFolderPath" => dynamic_asset.as_str(),
         "testDeviceName" => "",
         _ => "",
     };
@@ -1531,6 +1532,18 @@ pub struct ActivityOutcome {
 
 /* --------------------------- Cookies persistants --------------------------- */
 
+/// Racine de travail runtime (surchargee par R4L_ROOT, defaut /tmp/r4l).
+fn engine_root() -> String {
+    match std::env::var("R4L_ROOT") {
+        Ok(v) if !v.is_empty() => v.trim_end_matches('/').to_string(),
+        _ => "/tmp/r4l".to_string(),
+    }
+}
+
+fn engine_path(rel: &str) -> String {
+    format!("{}/{}", engine_root(), rel.trim_start_matches('/'))
+}
+
 /// Emplacement par defaut du fichier de cookies. Hors de /tmp pour survivre
 /// aux redemarrages ; R4L_COOKIE_FILE reste prioritaire.
 fn default_cookie_path() -> String {
@@ -1746,10 +1759,13 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
     // patches OTA (DataModelPatch) ne sont jamais charges.
     {
         let settings_cls = make_class("com/roblox/engine/jni/NativeSettingsInterface");
+        let cache_dir = engine_path("cache");
+        let files_dir = engine_path("files");
+        let external_dir = engine_path("external");
         for (fn_name, dir) in [
-            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetCacheDirectory", "/tmp/r4l/cache"),
-            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetFilesDirectory", "/tmp/r4l/files"),
-            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetExternalDirectory", "/tmp/r4l/external"),
+            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetCacheDirectory", cache_dir.as_str()),
+            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetFilesDirectory", files_dir.as_str()),
+            ("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetExternalDirectory", external_dir.as_str()),
         ] {
             if let Some(addr) = lib.export_addr(fn_name) {
                 let _ = std::fs::create_dir_all(dir);
@@ -1775,15 +1791,17 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
         // Le moteur cherche le bundle de CA embarque dans <filesDir>/exe/cacert.pem
         // et <filesDir>/exe/ssl/cacert.pem (sinon "Failed to load embedded CA
         // certificates" et TLS echoue).
-        let _ = std::fs::create_dir_all("/tmp/r4l/files/exe/ssl");
-        for src in [
-            "/tmp/r4l/assets/assets/ssl/cacert.pem",
-            "/tmp/r4l/assets/ssl/cacert.pem",
-            "/tmp/r4l/assets/assets/content/ssl/cacert.pem",
-        ] {
+        let ssl_dir = engine_path("files/exe/ssl");
+        let _ = std::fs::create_dir_all(&ssl_dir);
+        let srcs = [
+            engine_path("assets/assets/ssl/cacert.pem"),
+            engine_path("assets/ssl/cacert.pem"),
+            engine_path("assets/assets/content/ssl/cacert.pem"),
+        ];
+        for src in srcs.iter() {
             if Path::new(src).exists() {
-                for dst in ["/tmp/r4l/files/exe/cacert.pem", "/tmp/r4l/files/exe/ssl/cacert.pem"] {
-                    match std::fs::copy(src, dst) {
+                for dst in [engine_path("files/exe/cacert.pem"), engine_path("files/exe/ssl/cacert.pem")] {
+                    match std::fs::copy(src, &dst) {
                         Ok(n) => log(&format!("cacert.pem copied from {src} to {dst} ({n} bytes)")),
                         Err(e) => log(&format!("failed to copy cacert.pem to {dst}: {e}")),
                     }
@@ -1794,13 +1812,14 @@ fn activity_child(lib: &crate::loader::LoadedLib, onload: usize, init_addr: usiz
     }
     let activity = next_handle();
     object_classes().lock().unwrap().insert(activity, "com/google/androidgamesdk/GameActivity".to_string());
-    let data_dir_path = std::env::var("R4L_DATA_DIR").unwrap_or_else(|_| "/tmp/r4l/files".to_string());
-    let obb_dir_path = std::env::var("R4L_OBB_DIR").unwrap_or_else(|_| "/tmp/r4l/obb".to_string());
+    let data_dir_path = std::env::var("R4L_DATA_DIR").unwrap_or_else(|_| engine_path("files"));
+    let obb_dir_path = std::env::var("R4L_OBB_DIR").unwrap_or_else(|_| engine_path("obb"));
     let _ = std::fs::create_dir_all(&data_dir_path);
     let _ = std::fs::create_dir_all(&obb_dir_path);
     let data_dir = new_pinned_string(&data_dir_path);
     let obb_dir = new_pinned_string(&obb_dir_path);
-    let ext_dir = new_pinned_string("/tmp/r4l/external");
+    let ext_dir_path = engine_path("external");
+    let ext_dir = new_pinned_string(&ext_dir_path);
     let am = match crate::stubs::lookup("AAssetManager_fromJava") {
         Some(a) => {
             let f: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void = unsafe { std::mem::transmute(a) };

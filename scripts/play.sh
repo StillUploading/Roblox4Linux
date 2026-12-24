@@ -16,6 +16,15 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 R4L_ROOT="${R4L_ROOT:-/tmp/r4l}"
+# If /tmp/r4l (or its cache) was created by another user (e.g. root), fall
+# back to a per-user work directory instead of failing with permission errors.
+if [[ -e "$R4L_ROOT" && ! -w "$R4L_ROOT" ]] || [[ -e "$R4L_ROOT/cache" && ! -w "$R4L_ROOT/cache" ]]; then
+    ALT_ROOT="/tmp/r4l-$(id -u)"
+    if [[ -e "$ALT_ROOT" && ! -w "$ALT_ROOT" ]]; then ALT_ROOT="/tmp/r4l-$(id -u)-$$"; fi
+    echo "[play] WARNING: $R4L_ROOT is not writable (left over by another user); using $ALT_ROOT" >&2
+    R4L_ROOT="$ALT_ROOT"
+fi
+export R4L_ROOT
 R4L_BIN="${R4L_BIN:-$ROOT_DIR/target/release/r4l}"
 SO="$R4L_ROOT/libroblox.so"
 ASSETS="$R4L_ROOT/assets"

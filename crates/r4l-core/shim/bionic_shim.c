@@ -764,6 +764,12 @@ static char *r4l_read_entire(const char *path, size_t *out_len) {
 static const char *r4l_asset_dirs(void) {
     const char *d = getenv("R4L_ASSET_DIRS");
     if (d && *d) return d;
+    const char *root = getenv("R4L_ROOT");
+    if (root && *root) {
+        static char buf[4096];
+        snprintf(buf, sizeof(buf), "%s/assets", root);
+        return buf;
+    }
     return "/tmp/r4l/assets";
 }
 
